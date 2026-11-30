@@ -1,0 +1,36 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { MoveToNextPeriodDialog } from "./MoveToNextPeriodDialog.js";
+
+describe("MoveToNextPeriodDialog", () => {
+  it("lists from → to and confirms the move", () => {
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+
+    render(
+      <MoveToNextPeriodDialog
+        moves={[
+          {
+            id: "e1",
+            description: "Overhours",
+            fromStartedAt: "2026-10-15T12:00:00.000Z",
+            toStartedAt: "2026-11-15T13:00:00.000Z",
+            targetPeriod: { from: "2026-11-01", to: "2026-11-30" },
+            skippedInvoices: [],
+          },
+        ]}
+        saving={false}
+        formatDateTime={(iso) => iso.slice(0, 10)}
+        formatPeriod={(period) => `${period.from}–${period.to}`}
+        formatSkippedSummary={() => null}
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />,
+    );
+
+    expect(screen.getByText("Overhours")).toBeInTheDocument();
+    expect(screen.getByText(/2026-10-15 → 2026-11-15/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Move$/i }));
+    expect(onConfirm).toHaveBeenCalled();
+  });
+});

@@ -16,6 +16,7 @@ import {
   errorBannerClass,
   listPanelClass,
   metaTextClass,
+  mutedOutlineButtonClass,
   numericMetaValueClass,
   numericValueClass,
   pageSubtitleClass,
@@ -38,6 +39,7 @@ import {
 } from "./tracker/DayRibbon.js";
 import { formatEntryTime } from "./tracker/formatEntryTime.js";
 import { groupProjectsByClient } from "./tracker/groupProjectsByClient.js";
+import { MoveToNextPeriodDialog } from "./tracker/MoveToNextPeriodDialog.js";
 import {
   TrackerEntryEditForm,
   entryToEditForm,
@@ -48,8 +50,9 @@ import { TrackerEntryRow } from "./tracker/TrackerEntryRow.js";
 import { TrackerListSkeleton } from "./tracker/TrackerListSkeleton.js";
 import { TrackerTimerBar } from "./tracker/TrackerTimerBar.js";
 import { useLiveCounter } from "./tracker/useLiveCounter.js";
+import { useTrackerBatchMove } from "./tracker/useTrackerBatchMove.js";
 import { useUndoableDelete } from "./tracker/useUndoableDelete.js";
-import { localDatetimeValue } from "./tracker/localDatetimeValue.js";
+import { localDateValue, localDatetimeValue } from "./tracker/localDatetimeValue.js";
 import { todayDateInTimeZone } from "./today-date.js";
 import { useRunningTimer } from "./running-timer/RunningTimerContext.js";
 import { useWorkspaceEvents } from "./useWorkspaceEvents.js";
@@ -162,7 +165,8 @@ function billableRateForProject(
 
 export default function TrackerPage() {
   const { t } = useTranslation();
-  const { locale, formatCurrency, formatDurationMinutes } = useLocaleFormat();
+  const { locale, formatCurrency, formatDurationMinutes, formatDate, formatIsoDate } =
+    useLocaleFormat();
   const { running, refresh: refreshRunningTimer, replaceRunning, suppressRemoteStopNotice } = useRunningTimer();
   const [calendarTimezone, setCalendarTimezone] = useState<string | null>(null);
   const [entries, setEntries] = useState<TimeEntry[]>([]);
@@ -362,6 +366,22 @@ export default function TrackerPage() {
     setEntries((current) => current.map((entry) => (entry.id === updated.id ? updated : entry)));
     void refreshUnbilled();
     return updated;
+  };
+
+  const splitEntry = async (entryId: string, splitAt: string) => {
+    setError(null);
+    const res = await fetch(`/api/time-entries/${entryId}/split`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ splitAt }),
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      const message = body?.error ?? t("tracker.splitFailed");
+      setError(message);
+      throw new Error(message);
+    }
+    await refreshEntries();
   };
 
   const createEntryFromRibbon = async (input: DayRibbonCreateInput) => {
@@ -632,6 +652,33 @@ export default function TrackerPage() {
     );
   };
 
+  const {
+    selectedIds,
+    selectedEntries,
+    selectedDurationMinutes,
+    toggleSelected,
+    clearSelection,
+    movePreview,
+    openMovePreview,
+    confirmMove,
+    cancelMovePreview,
+    pendingMoveUndo,
+    handleUndoMove,
+    handleMoveBack,
+    formatPeriodLabel,
+    formatSkippedSummary,
+  } = useTrackerBatchMove({
+    entries,
+    setEntries,
+    setSaving,
+    setError,
+    refreshUnbilled: () => {
+      void refreshUnbilled();
+    },
+    formatIsoDate,
+    formatDate,
+  });
+
   const isMobile = useIsMobile();
   const monthGroups =
     calendarTimezone && today
@@ -663,15 +710,32 @@ export default function TrackerPage() {
             formatDurationMinutes={formatDurationMinutes}
             formatCurrency={formatCurrency}
             formatDateTime={(iso) => formatEntryTime(iso, locale)}
+            formatMovedFromDate={(iso) =>
+              formatIsoDate(localDateValue(new Date(iso)))
+            }
             liveDuration={entry.isRunning ? liveCounter.text : null}
             highlighted={highlightedEntryId === entry.id}
             hovered={hoveredEntryId === entry.id}
             onHoverChange={hoverEntry}
+            selected={selectedIds.has(entry.id)}
+            onSelectedChange={
+              !entry.isRunning && !entry.invoiced
+                ? (selected) => toggleSelected(entry.id, selected)
+                : undefined
+            }
             saving={saving}
             onPatch={async (patch) => {
               await patchEntry(entry.id, patch);
             }}
+            onSplit={async (splitAt) => {
+              await splitEntry(entry.id, splitAt);
+            }}
             onDelete={() => handleDelete(entry)}
+            onMoveBack={
+              entry.originalStartedAt && !entry.invoiced
+                ? () => void handleMoveBack(entry)
+                : undefined
+            }
             onMobileEdit={() => openMobileEdit(entry)}
           />
         ))}
@@ -838,6 +902,38 @@ export default function TrackerPage() {
         </div>
       )}
 
+      {selectedEntries.length > 0 ? (
+        <div
+          role="region"
+          aria-label={t("tracker.selectionBar")}
+          className="pointer-events-auto fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 md:bottom-6"
+        >
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-divider bg-surface px-4 py-3 text-sm text-content shadow-lg">
+            <span>
+              {t("tracker.selectionSummary", {
+                count: selectedEntries.length,
+                duration: formatDurationMinutes(selectedDurationMinutes),
+              })}
+            </span>
+            <button
+              type="button"
+              onClick={() => void openMovePreview()}
+              disabled={saving}
+              className={`${primaryButtonClass} px-3 py-1.5`}
+            >
+              {t("tracker.moveToNextPeriod")}
+            </button>
+            <button
+              type="button"
+              onClick={clearSelection}
+              className={`${mutedOutlineButtonClass} px-3 py-1.5`}
+            >
+              {t("tracker.clearSelection")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <div
         role="status"
         aria-live="polite"
@@ -855,7 +951,31 @@ export default function TrackerPage() {
             </button>
           </div>
         )}
+        {pendingMoveUndo && (
+          <div className="pointer-events-auto flex items-center gap-3 rounded-lg border border-divider bg-surface px-4 py-3 text-sm text-content shadow-lg">
+            <span>{t("tracker.entriesMoved")}</span>
+            <button
+              type="button"
+              onClick={() => void handleUndoMove()}
+              className={`${primaryButtonClass} px-3 py-1.5`}
+            >
+              {t("common.undo")}
+            </button>
+          </div>
+        )}
       </div>
+
+      {movePreview ? (
+        <MoveToNextPeriodDialog
+          moves={movePreview}
+          saving={saving}
+          formatDateTime={(iso) => formatEntryTime(iso, locale)}
+          formatPeriod={formatPeriodLabel}
+          formatSkippedSummary={formatSkippedSummary}
+          onConfirm={() => void confirmMove()}
+          onCancel={cancelMovePreview}
+        />
+      ) : null}
 
       <div className="flex items-center justify-end gap-2 pt-2">
         <label className={`flex items-center gap-2 ${metaTextClass}`}>

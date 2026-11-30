@@ -30,6 +30,7 @@ const morningEntry = {
   durationMinutes: 60,
   invoiced: false,
   locked: false,
+  originalStartedAt: null,
 };
 
 const afternoonEntry = {
@@ -46,6 +47,7 @@ const afternoonEntry = {
   durationMinutes: 60,
   invoiced: false,
   locked: false,
+  originalStartedAt: null,
 };
 
 const lastMonthEntry = {
@@ -62,6 +64,7 @@ const lastMonthEntry = {
   durationMinutes: 60,
   invoiced: false,
   locked: false,
+  originalStartedAt: null,
 };
 
 function createFetchMock(
@@ -925,6 +928,7 @@ describe("TrackerPage", () => {
       durationMinutes: 5,
       invoiced: false,
       locked: false,
+      originalStartedAt: null,
     };
     const project = {
       id: "p0000000-0000-4000-8000-000000000001",
@@ -1025,6 +1029,68 @@ describe("TrackerPage", () => {
     });
 
     expect(descriptionInput).toHaveValue("In progress work");
+  });
+
+  it("splits a stopped entry via the Split entry dialog and refreshes the list", async () => {
+    const firstHalf = {
+      ...morningEntry,
+      endedAt: "2026-07-02T08:30:00.000Z",
+      durationMinutes: 30,
+      amount: 30,
+    };
+    const secondHalf = {
+      ...morningEntry,
+      id: "e0000000-0000-4000-8000-000000000099",
+      startedAt: "2026-07-02T08:30:00.000Z",
+      endedAt: "2026-07-02T09:00:00.000Z",
+      durationMinutes: 30,
+      amount: 30,
+    };
+
+    let listEntries: unknown[] = [morningEntry, afternoonEntry];
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      if (
+        url === `/api/time-entries/${morningEntry.id}/split` &&
+        init?.method === "POST"
+      ) {
+        listEntries = [firstHalf, secondHalf, afternoonEntry];
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ first: firstHalf, second: secondHalf }),
+        });
+      }
+      return createFetchMock(listEntries)(url, init);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderTrackerPage();
+    await waitFor(() => {
+      expect(screen.getByText("Morning work")).toBeInTheDocument();
+    });
+
+    const morningRow = screen.getByText("Morning work").closest("li");
+    expect(morningRow).toBeTruthy();
+    fireEvent.click(
+      within(morningRow as HTMLElement).getByRole("button", {
+        name: /^split entry$/i,
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^split$/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        `/api/time-entries/${morningEntry.id}/split`,
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ splitAt: "2026-07-02T08:30:00.000Z" }),
+        }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Morning work")).toHaveLength(2);
+    });
   });
 
   it("deletes immediately with an Undo toast and restores the same entry on Undo", async () => {

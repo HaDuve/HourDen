@@ -24,6 +24,7 @@ const morningEntry = {
   durationMinutes: 60,
   invoiced: false,
   locked: false,
+  originalStartedAt: null,
 };
 
 function createFetchMock(entries: unknown[]) {

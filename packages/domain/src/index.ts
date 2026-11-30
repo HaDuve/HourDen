@@ -32,6 +32,16 @@ export {
   suggestClientBillingPeriods,
 } from "./billing-cycle.js";
 export type {
+  MoveInvoiceRef,
+  MovePeriodPlan,
+  SkippedInvoice,
+} from "./move-to-next-period.js";
+export {
+  periodContainingDate,
+  planMoveToNextPeriod,
+  shiftEntryInstantsToDate,
+} from "./move-to-next-period.js";
+export type {
   Project,
   CreateProjectInput,
   UpdateProjectInput,
@@ -44,6 +54,15 @@ export type {
   UpdateTimeEntryInput,
   DescriptionSuggestion,
 } from "./time-entry.js";
+export type {
+  SplitTimeEntryInput,
+  SplitRejection,
+} from "./time-entry-split.js";
+export {
+  defaultSplitAt,
+  isValidSplitAt,
+  splitRejectionReason,
+} from "./time-entry-split.js";
 export type {
   ReportLineInput,
   GroupedReportLine,

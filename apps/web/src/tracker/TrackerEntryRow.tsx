@@ -1,7 +1,7 @@
 import type { DescriptionSuggestion, TimeEntry, UpdateTimeEntryInput } from "@hourden/domain";
 import Calendar from "lucide-react/icons/calendar";
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { DescriptionAutocomplete } from "../DescriptionAutocomplete.js";
 import {
   inputClass,
@@ -13,6 +13,7 @@ import {
 } from "../layout/ui-classes.js";
 import type { ProjectClientGroup } from "./groupProjectsByClient.js";
 import { ProjectColorSwatch } from "./ProjectColorSwatch.js";
+import { SplitEntryDialog } from "./SplitEntryDialog.js";
 import {
   localDateAndTimeToIso,
   localDateValue,
@@ -31,6 +32,7 @@ type TrackerEntryRowProps = {
   formatDurationMinutes: (minutes: number) => string;
   formatCurrency: (amount: number) => string;
   formatDateTime: (iso: string) => string;
+  formatMovedFromDate?: (iso: string) => string;
   /** Live Counter digits when this row is the Running Timer. */
   liveDuration?: string | null;
   /** Brief Day Ribbon selection highlight. */
@@ -38,9 +40,13 @@ type TrackerEntryRowProps = {
   /** Paired hover with the Day Ribbon block (quieter than click highlight). */
   hovered?: boolean;
   onHoverChange?: (entryId: string | null) => void;
+  selected?: boolean;
+  onSelectedChange?: (selected: boolean) => void;
   saving: boolean;
   onPatch: (patch: UpdateTimeEntryInput) => Promise<void>;
+  onSplit: (splitAt: string) => Promise<void>;
   onDelete: () => void;
+  onMoveBack?: () => void;
   onMobileEdit: () => void;
 };
 
@@ -71,17 +77,23 @@ export function TrackerEntryRow({
   formatDurationMinutes,
   formatCurrency,
   formatDateTime,
+  formatMovedFromDate,
   liveDuration = null,
   highlighted = false,
   hovered = false,
   onHoverChange,
+  selected = false,
+  onSelectedChange,
   saving,
   onPatch,
+  onSplit,
   onDelete,
+  onMoveBack,
   onMobileEdit,
 }: TrackerEntryRowProps) {
   const { t } = useTranslation();
   const frozen = entry.locked || entry.isRunning;
+  const selectable = !entry.isRunning && !entry.invoiced && Boolean(onSelectedChange);
   const durationDisplay = entry.isRunning && liveDuration
     ? liveDuration
     : formatDurationMinutes(entry.durationMinutes);
@@ -92,8 +104,13 @@ export function TrackerEntryRow({
   const lockedReadOnlyHelp = entry.locked
     ? t("tracker.invoicedReadOnlyHelp")
     : undefined;
+  const splitDisabledReason = entry.invoiced
+    ? t("tracker.splitDisabledInvoiced")
+    : undefined;
+  const splitDisabledReasonId = useId();
 
   const [activeField, setActiveField] = useState<EditableField | null>(null);
+  const [splitOpen, setSplitOpen] = useState(false);
   const [descriptionDraft, setDescriptionDraft] = useState(entry.description ?? "");
   const [projectDraft, setProjectDraft] = useState(entry.projectId ?? "");
   const [startTimeDraft, setStartTimeDraft] = useState(
@@ -247,6 +264,17 @@ export function TrackerEntryRow({
             : ""
       }`}
     >
+      {selectable ? (
+        <div className="pt-1">
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={(event) => onSelectedChange?.(event.target.checked)}
+            aria-label={t("tracker.selectEntry")}
+            className="size-4 accent-accent"
+          />
+        </div>
+      ) : null}
       <div className="min-w-0 flex-1" title={lockedReadOnlyHelp}>
         {isMobile && !frozen ? (
           <button
@@ -469,6 +497,13 @@ export function TrackerEntryRow({
         {!entry.billableComplete && !entry.isRunning && (
           <p className={`mt-1 ${metaTextClass}`}>{t("tracker.incomplete")}</p>
         )}
+        {entry.originalStartedAt && formatMovedFromDate ? (
+          <p className={`mt-1 ${metaTextClass}`}>
+            {t("tracker.movedFrom", {
+              date: formatMovedFromDate(entry.originalStartedAt),
+            })}
+          </p>
+        ) : null}
       </div>
 
       <div className="flex shrink-0 items-start gap-2">
@@ -499,23 +534,70 @@ export function TrackerEntryRow({
             {t("tracker.invoiced")}
           </button>
         ) : !entry.isRunning ? (
-          <button
-            type="button"
-            onClick={onDelete}
-            disabled={saving}
-            aria-label={t("common.delete")}
-            className={
-              isMobile
-                ? "rounded-md px-2 py-1.5 text-sm text-muted hover:bg-surface-hover hover:text-danger"
-                : "rounded-md px-2 py-1.5 text-sm text-muted opacity-0 hover:bg-surface-hover hover:text-danger focus:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
-            }
-          >
-            {isMobile ? "…" : t("common.delete")}
-          </button>
+          <div className="flex flex-col items-end gap-1">
+            {entry.originalStartedAt && onMoveBack && !entry.invoiced ? (
+              <button
+                type="button"
+                onClick={onMoveBack}
+                disabled={saving}
+                aria-label={t("tracker.moveBack")}
+                className={
+                  isMobile
+                    ? "rounded-md px-2 py-1.5 text-sm text-muted hover:bg-surface-hover hover:text-content"
+                    : "rounded-md px-2 py-1.5 text-sm text-muted opacity-0 hover:bg-surface-hover hover:text-content focus:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
+                }
+              >
+                {t("tracker.moveBack")}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setSplitOpen(true)}
+              disabled={saving || Boolean(splitDisabledReason)}
+              aria-label={t("tracker.splitEntry")}
+              aria-describedby={
+                splitDisabledReason ? splitDisabledReasonId : undefined
+              }
+              title={splitDisabledReason}
+              className={
+                isMobile
+                  ? "rounded-md px-2 py-1.5 text-sm text-muted hover:bg-surface-hover hover:text-content disabled:cursor-not-allowed disabled:opacity-50"
+                  : "rounded-md px-2 py-1.5 text-sm text-muted opacity-0 hover:bg-surface-hover hover:text-content focus:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
+              }
+            >
+              {isMobile ? t("tracker.split") : t("tracker.splitEntry")}
+            </button>
+            {splitDisabledReason ? (
+              <span id={splitDisabledReasonId} className="sr-only">
+                {splitDisabledReason}
+              </span>
+            ) : null}
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={saving}
+              aria-label={t("common.delete")}
+              className={
+                isMobile
+                  ? "rounded-md px-2 py-1.5 text-sm text-muted hover:bg-surface-hover hover:text-danger"
+                  : "rounded-md px-2 py-1.5 text-sm text-muted opacity-0 hover:bg-surface-hover hover:text-danger focus:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
+              }
+            >
+              {isMobile ? "…" : t("common.delete")}
+            </button>
+          </div>
         ) : null}
       </div>
 
       <span className="sr-only">{rowSummaryLabel}</span>
+
+      {splitOpen && entry.endedAt ? (
+        <SplitEntryDialog
+          entry={entry}
+          onClose={() => setSplitOpen(false)}
+          onConfirm={onSplit}
+        />
+      ) : null}
     </li>
   );
 }

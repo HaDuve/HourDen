@@ -13,6 +13,7 @@ const morning = {
   projectName: "Acme",
   projectColor: "#3b82f6",
   locked: false,
+  originalStartedAt: null,
 };
 
 const projectGroups: ProjectClientGroup[] = [
