@@ -17,6 +17,7 @@ describeWithAuthenticatedWorkspace("Client API", (getWorkspace) => {
       legalName: null,
       addressLine1: null,
       addressLine2: null,
+      billingCycle: null,
     });
     expect(client.id).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,

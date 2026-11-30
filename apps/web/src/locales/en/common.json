@@ -38,6 +38,9 @@
     "lastMonth": "Last month",
     "thisMonth": "This month",
     "nextMonth": "Next month",
+    "previousPeriod": "Previous period",
+    "nextPeriod": "Next period",
+    "changePeriod": "Change period",
     "from": "From",
     "to": "To"
   },

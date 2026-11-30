@@ -123,6 +123,13 @@ describe("migration definitions", () => {
     expect(migration?.sql).toContain("invoice_email_body");
   });
 
+  it("adds nullable Billing Cycle columns on clients", () => {
+    const migration = MIGRATIONS.find((m) => m.id === "017_client_billing_cycle");
+    expect(migration).toBeDefined();
+    expect(migration?.sql).toContain("billing_cycle_start");
+    expect(migration?.sql).toContain("billing_cycle_end");
+  });
+
   it("adds auth tables, workspace sender settings, and operator seeding", () => {
     const migration = MIGRATIONS.find((m) => m.id === "012_auth");
     expect(migration).toBeDefined();

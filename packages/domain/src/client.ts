@@ -1,3 +1,5 @@
+import type { BillingCycle } from "./billing-cycle.js";
+
 export type Client = {
   id: string;
   name: string;
@@ -11,6 +13,8 @@ export type Client = {
   emailGreetingName: string | null;
   invoiceEmailSubject: string | null;
   invoiceEmailBody: string | null;
+  /** Last issued Billing Period; null = calendar-month default. */
+  billingCycle: BillingCycle;
 };
 
 export type CreateClientInput = {

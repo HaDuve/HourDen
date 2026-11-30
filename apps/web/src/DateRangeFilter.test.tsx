@@ -143,6 +143,56 @@ describe("DateRangeFilter", () => {
     });
   });
 
+  it("uses a custom shiftRange for cycle-aware stepping", () => {
+    const onChange = vi.fn();
+    const shiftRange = vi.fn(() => ({
+      from: "2026-11-25",
+      to: "2026-12-24",
+    }));
+
+    render(
+      <DateRangeFilter
+        from="2026-10-25"
+        to="2026-11-24"
+        onChange={onChange}
+        shiftRange={shiftRange}
+        stepLabel="period"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^next period$/i }));
+
+    expect(shiftRange).toHaveBeenCalledWith(
+      { from: "2026-10-25", to: "2026-11-24" },
+      1,
+    );
+    expect(onChange).toHaveBeenCalledWith({
+      from: "2026-11-25",
+      to: "2026-12-24",
+    });
+  });
+
+  it("shows a read-only period summary until Change period is clicked", () => {
+    render(
+      <DateRangeFilter
+        from="2026-10-25"
+        to="2026-11-24"
+        onChange={vi.fn()}
+        periodSummary="10/25/2026 – 11/24/2026"
+        editingPeriod={false}
+        onEditPeriod={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
+      "10/25/2026 – 11/24/2026",
+    );
+    expect(screen.queryByLabelText(/^from$/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^change period$/i }),
+    ).toBeInTheDocument();
+  });
+
   it("marks this month as pressed when the range is the full current month", () => {
     vi.setSystemTime(new Date(2026, 5, 18));
 

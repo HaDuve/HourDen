@@ -28,6 +28,7 @@ const bandaoClient = {
   emailGreetingName: null as string | null,
   invoiceEmailSubject: null as string | null,
   invoiceEmailBody: null as string | null,
+  billingCycle: null as { from: string; to: string } | null,
 };
 
 const clientWithoutRecipient = {
@@ -39,6 +40,7 @@ const clientWithoutRecipient = {
   addressLine2: null,
   invoicePrefix: null,
   invoiceNumberSeqBeforeYear: false,
+  billingCycle: null as { from: string; to: string } | null,
 };
 
 function emptyInvoicesListResponse() {
@@ -599,15 +601,13 @@ describe("InvoicesPage", () => {
     vi.setSystemTime(new Date(2026, 5, 18));
 
     renderInvoicesPage();
-
-    await waitFor(() => {
-      expect(screen.getByLabelText(/^client$/i)).toBeInTheDocument();
-    });
+    await waitForClientReady("Bandao", bandaoClient.id);
 
     fireEvent.click(screen.getByRole("button", { name: /^last month$/i }));
 
-    expect(screen.getByLabelText(/^from$/i)).toHaveValue("2026-05-01");
-    expect(screen.getByLabelText(/^to$/i)).toHaveValue("2026-05-31");
+    expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
+      "05/01/2026 – 05/31/2026",
+    );
   });
 
   it("loads Clients into a select and defaults the Billing Period to the current month", async () => {
@@ -624,8 +624,13 @@ describe("InvoicesPage", () => {
       ).toBeInTheDocument();
     });
 
-    expect(screen.getByLabelText(/^from$/i)).toHaveValue(expectedRange.from);
-    expect(screen.getByLabelText(/^to$/i)).toHaveValue(expectedRange.to);
+    expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
+      `${expectedRange.from.slice(5, 7)}/${expectedRange.from.slice(8, 10)}/${expectedRange.from.slice(0, 4)} – ${expectedRange.to.slice(5, 7)}/${expectedRange.to.slice(8, 10)}/${expectedRange.to.slice(0, 4)}`,
+    );
+    expect(screen.queryByLabelText(/^from$/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^change period$/i }),
+    ).toBeInTheDocument();
   });
 
   it("preselects the Billing Period from from/to search params", async () => {
@@ -634,9 +639,10 @@ describe("InvoicesPage", () => {
     renderInvoicesPage("/invoices?from=2026-05-01&to=2026-05-31");
 
     await waitFor(() => {
-      expect(screen.getByLabelText(/^from$/i)).toHaveValue("2026-05-01");
+      expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
+        "05/01/2026 – 05/31/2026",
+      );
     });
-    expect(screen.getByLabelText(/^to$/i)).toHaveValue("2026-05-31");
   });
 
   it("preselects the Client from clientId search params", async () => {
@@ -650,8 +656,137 @@ describe("InvoicesPage", () => {
     );
 
     await waitForClientReady("Hannah", clientWithoutRecipient.id);
-    expect(screen.getByLabelText(/^from$/i)).toHaveValue("2026-05-01");
-    expect(screen.getByLabelText(/^to$/i)).toHaveValue("2026-05-31");
+    expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
+      "05/01/2026 – 05/31/2026",
+    );
+  });
+
+  it("prefills the suggested Billing Cycle when selecting a Client", async () => {
+    const cycleClient = {
+      ...bandaoClient,
+      billingCycle: { from: "2026-10-25", to: "2026-11-24" },
+    };
+    vi.stubGlobal(
+      "fetch",
+      createInvoicesPageFetchMock([cycleClient], (url, init) => {
+        if (url === "/api/invoices" && !init?.method) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              invoices: [
+                {
+                  id: "inv-1",
+                  clientId: cycleClient.id,
+                  recipient: "BANDAO Guidance GmbH",
+                  invoiceNumber: "BAN2026001",
+                  periodStart: "2026-10-25",
+                  periodEnd: "2026-11-24",
+                  totalAmount: 60,
+                  status: "sent",
+                },
+              ],
+            }),
+          });
+        }
+        return undefined;
+      }),
+    );
+
+    renderInvoicesPage();
+    await waitForClientReady("Bandao", cycleClient.id);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
+        "11/25/2026 – 12/24/2026",
+      );
+    });
+  });
+
+  it("switches Billing Period when switching Clients", async () => {
+    const bandaoWithCycle = {
+      ...bandaoClient,
+      billingCycle: { from: "2026-10-25", to: "2026-11-24" },
+    };
+    const hannahWithCycle = {
+      ...clientWithoutRecipient,
+      billingCycle: { from: "2026-06-01", to: "2026-06-30" },
+    };
+    vi.stubGlobal(
+      "fetch",
+      createInvoicesPageFetchMock([bandaoWithCycle, hannahWithCycle], (url, init) => {
+        if (url === "/api/invoices" && !init?.method) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              invoices: [
+                {
+                  id: "inv-1",
+                  clientId: bandaoWithCycle.id,
+                  recipient: "BANDAO",
+                  invoiceNumber: "BAN2026001",
+                  periodStart: "2026-10-25",
+                  periodEnd: "2026-11-24",
+                  totalAmount: 60,
+                  status: "sent",
+                },
+              ],
+            }),
+          });
+        }
+        return undefined;
+      }),
+    );
+
+    renderInvoicesPage();
+    await waitForClientReady("Bandao", bandaoWithCycle.id);
+    await waitFor(() => {
+      expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
+        "11/25/2026 – 12/24/2026",
+      );
+    });
+
+    fireEvent.change(screen.getByLabelText(/^client$/i), {
+      target: { value: hannahWithCycle.id },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
+        "06/01/2026 – 06/30/2026",
+      );
+    });
+  });
+
+  it("steps one Billing Cycle with the period controls", async () => {
+    const cycleClient = {
+      ...bandaoClient,
+      billingCycle: { from: "2026-10-25", to: "2026-11-24" },
+    };
+    vi.stubGlobal("fetch", createInvoicesPageFetchMock([cycleClient]));
+
+    renderInvoicesPage();
+    await waitForClientReady("Bandao", cycleClient.id);
+    await waitFor(() => {
+      expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
+        "10/25/2026 – 11/24/2026",
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^next period$/i }));
+
+    expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
+      "11/25/2026 – 12/24/2026",
+    );
+  });
+
+  it("opens date pickers behind Change period", async () => {
+    vi.stubGlobal("fetch", createInvoicesPageFetchMock([bandaoClient]));
+    renderInvoicesPage();
+    await waitForClientReady("Bandao", bandaoClient.id);
+
+    expect(screen.queryByLabelText(/^from$/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^change period$/i }));
+    expect(screen.getByLabelText(/^from$/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^to$/i)).toBeInTheDocument();
   });
 
   it("re-previews with plain numbering when Use prefix is turned off", async () => {

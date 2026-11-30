@@ -13,12 +13,17 @@ import { POST_ISSUE_PREPARE_EMAIL_BLINK_MS } from "./invoices/post-issue-email-h
 /** July so “last month” quick control selects June (fixture entry month). */
 const JULY_2026 = new Date("2026-07-15T12:00:00.000Z");
 
-function renderInvoicesPage() {
+function renderInvoicesPage(initialPath = "/invoices") {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initialPath]}>
       <InvoicesPage />
     </MemoryRouter>,
   );
+}
+
+/** June period with entries; deep-link avoids last-month races with Client suggestion. */
+function invoicesPathForJune(clientId: string) {
+  return `/invoices?clientId=${encodeURIComponent(clientId)}&from=2026-06-01&to=2026-06-30`;
 }
 
 async function createClient(input: {
@@ -68,10 +73,21 @@ async function waitForClientReady(clientName: string, clientId: string) {
   });
 }
 
-async function waitForAutoPreview() {
+async function waitForJuneBillingPeriod() {
   await waitFor(() => {
-    expect(screen.getByTitle(/invoice preview/i)).toBeInTheDocument();
+    expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
+      /06\/01\/2026\s*[–-]\s*06\/30\/2026/,
+    );
   });
+}
+
+async function waitForAutoPreview() {
+  await waitFor(
+    () => {
+      expect(screen.getByTitle(/invoice preview/i)).toBeInTheDocument();
+    },
+    { timeout: 10_000 },
+  );
 }
 
 function previewRegion() {
@@ -135,12 +151,10 @@ describeWithAuthenticatedWorkspace(
         }),
       });
 
-      renderInvoicesPage();
+      renderInvoicesPage(invoicesPathForJune(bandao.id));
 
       await waitForClientReady("Bandao", bandao.id);
-
-      fireEvent.click(screen.getByRole("button", { name: /last month/i }));
-
+      await waitForJuneBillingPeriod();
       await waitForAutoPreview();
 
       await waitFor(
@@ -180,7 +194,7 @@ describeWithAuthenticatedWorkspace(
       await waitFor(() => {
         expect(screen.getAllByText(/BANDAO Guidance GmbH/).length).toBeGreaterThan(0);
         expect(screen.getAllByText("BAN2026001").length).toBeGreaterThanOrEqual(1);
-        expect(screen.getByText(/06\/01\/2026/)).toBeInTheDocument();
+        expect(screen.getAllByText(/06\/01\/2026/).length).toBeGreaterThan(0);
         expect(screen.getAllByText(/€60\.00|60[,.]00\s*€/).length).toBeGreaterThan(0);
         expect(screen.getByTestId("issued-invoice-email-panel")).toBeInTheDocument();
         expect(screen.getByRole("button", { name: /^email$/i })).toHaveClass(
@@ -227,9 +241,9 @@ describeWithAuthenticatedWorkspace(
         }),
       });
 
-      renderInvoicesPage();
+      renderInvoicesPage(invoicesPathForJune(bandao.id));
       await waitForClientReady("Bandao", bandao.id);
-      fireEvent.click(screen.getByRole("button", { name: /last month/i }));
+      await waitForJuneBillingPeriod();
       await waitForAutoPreview();
 
       fireEvent.click(screen.getByRole("button", { name: /^issue invoice$/i }));
@@ -283,9 +297,9 @@ describeWithAuthenticatedWorkspace(
         }),
       });
 
-      renderInvoicesPage();
+      renderInvoicesPage(invoicesPathForJune(hannah.id));
       await waitForClientReady("Hannah", hannah.id);
-      fireEvent.click(screen.getByRole("button", { name: /last month/i }));
+      await waitForJuneBillingPeriod();
       await waitForAutoPreview();
       fireEvent.click(screen.getByRole("button", { name: /^issue invoice$/i }));
       await waitForQuietBillingMonthPreview();
