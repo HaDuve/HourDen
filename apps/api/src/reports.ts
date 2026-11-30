@@ -13,6 +13,21 @@ import {
 import { getCurrentWorkspaceId } from "./workspace.js";
 import { parseDateRange } from "./parse-date-range.js";
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parseOptionalClientId(
+  clientId: string | undefined,
+): string | undefined | "invalid" {
+  if (!clientId) {
+    return undefined;
+  }
+  if (!UUID_RE.test(clientId)) {
+    return "invalid";
+  }
+  return clientId;
+}
+
 export function createReportsRouter(pool: Pool) {
   const router = new Hono();
 
@@ -28,6 +43,11 @@ export function createReportsRouter(pool: Pool) {
       );
     }
 
+    const clientId = parseOptionalClientId(c.req.query("clientId"));
+    if (clientId === "invalid") {
+      return c.json({ error: "clientId must be a UUID" }, 400);
+    }
+
     const workspaceId = getCurrentWorkspaceId();
     const timeZone = await getWorkspaceCalendarTimezone(pool, workspaceId);
     const rows = await listReportEntriesForRange(
@@ -36,6 +56,7 @@ export function createReportsRouter(pool: Pool) {
       range.from,
       range.to,
       timeZone,
+      clientId,
     );
     const clients = buildClientReport(rowsToClientReportInputs(rows, timeZone));
 
@@ -58,6 +79,11 @@ export function createReportsRouter(pool: Pool) {
       );
     }
 
+    const clientId = parseOptionalClientId(c.req.query("clientId"));
+    if (clientId === "invalid") {
+      return c.json({ error: "clientId must be a UUID" }, 400);
+    }
+
     const workspaceId = getCurrentWorkspaceId();
     const { calendarTimezone: timeZone, operator } =
       await getWorkspaceBillingContext(pool, workspaceId);
@@ -67,6 +93,7 @@ export function createReportsRouter(pool: Pool) {
       range.from,
       range.to,
       timeZone,
+      clientId,
     );
     const csv = serializeClockifyCsv(rowsToClockifyExportEntries(rows), {
       operatorName: operator.name,
