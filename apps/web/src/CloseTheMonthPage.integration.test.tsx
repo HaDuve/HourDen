@@ -119,6 +119,11 @@ describeWithAuthenticatedWorkspace(
         const clientSelect = screen.getByLabelText(/^client$/i);
         expect(clientSelect).toHaveValue(bandao.id);
       });
+      expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
+        /10\/01\/2026\s*[–-]\s*10\/31\/2026/,
+      );
+      expect(screen.queryByLabelText(/^from$/i)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /^change period$/i }));
       expect(screen.getByLabelText(/^from$/i)).toHaveValue("2026-10-01");
       expect(screen.getByLabelText(/^to$/i)).toHaveValue("2026-10-31");
 

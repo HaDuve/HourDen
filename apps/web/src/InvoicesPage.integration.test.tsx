@@ -68,6 +68,18 @@ async function waitForClientReady(clientName: string, clientId: string) {
   });
 }
 
+async function selectLastMonthBillingPeriod() {
+  await waitFor(() => {
+    expect(screen.getByTestId("billing-period-summary")).toBeInTheDocument();
+  });
+  fireEvent.click(screen.getByRole("button", { name: /last month/i }));
+  await waitFor(() => {
+    expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
+      /06\/01\/2026\s*[–-]\s*06\/30\/2026/,
+    );
+  });
+}
+
 async function waitForAutoPreview() {
   await waitFor(() => {
     expect(screen.getByTitle(/invoice preview/i)).toBeInTheDocument();
@@ -138,8 +150,7 @@ describeWithAuthenticatedWorkspace(
       renderInvoicesPage();
 
       await waitForClientReady("Bandao", bandao.id);
-
-      fireEvent.click(screen.getByRole("button", { name: /last month/i }));
+      await selectLastMonthBillingPeriod();
 
       await waitForAutoPreview();
 
@@ -229,7 +240,7 @@ describeWithAuthenticatedWorkspace(
 
       renderInvoicesPage();
       await waitForClientReady("Bandao", bandao.id);
-      fireEvent.click(screen.getByRole("button", { name: /last month/i }));
+      await selectLastMonthBillingPeriod();
       await waitForAutoPreview();
 
       fireEvent.click(screen.getByRole("button", { name: /^issue invoice$/i }));
@@ -285,7 +296,7 @@ describeWithAuthenticatedWorkspace(
 
       renderInvoicesPage();
       await waitForClientReady("Hannah", hannah.id);
-      fireEvent.click(screen.getByRole("button", { name: /last month/i }));
+      await selectLastMonthBillingPeriod();
       await waitForAutoPreview();
       fireEvent.click(screen.getByRole("button", { name: /^issue invoice$/i }));
       await waitForQuietBillingMonthPreview();

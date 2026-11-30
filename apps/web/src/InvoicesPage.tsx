@@ -5,7 +5,14 @@ import {
   shiftBillingPeriod,
   suggestBillingPeriod,
 } from "@hourden/domain";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { useLocaleFormat } from "./locale/use-locale-format.js";
@@ -427,7 +434,8 @@ export default function InvoicesPage() {
     );
   }, [clientId, clients]);
 
-  useEffect(() => {
+  // Layout so suggestion lands before paint / waitFor; avoids last-month click races.
+  useLayoutEffect(() => {
     if (loading || !clientId) {
       return;
     }
@@ -439,11 +447,11 @@ export default function InvoicesPage() {
     if (periodSuggestionClientIdRef.current === clientId) {
       return;
     }
-    periodSuggestionClientIdRef.current = clientId;
     const selectedClient = clients.find((client) => client.id === clientId);
     if (!selectedClient) {
       return;
     }
+    periodSuggestionClientIdRef.current = clientId;
     const suggested = suggestBillingPeriod(
       selectedClient.billingCycle,
       issuedInvoices
