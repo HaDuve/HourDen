@@ -7,6 +7,7 @@ import {
   type InvoiceNumberingStrategy,
 } from "@hourden/domain";
 import type { Pool } from "pg";
+import { setClientBillingCycle } from "./clients.js";
 import {
   getInvoiceNumberingStrategy,
   getIssuedInvoiceById,
@@ -192,6 +193,11 @@ export async function createInvoice(
       `,
       [prefix, invoiceNumberSeqBeforeYear, input.clientId],
     );
+
+    await setClientBillingCycle(client, input.clientId, {
+      from: input.periodStart,
+      to: input.periodEnd,
+    });
 
     const invoiceResult = await client.query<InvoiceRow>(
       `
@@ -571,6 +577,11 @@ export async function updateIssuedInvoice(
       `,
       [prefix, invoiceNumberSeqBeforeYear, input.clientId],
     );
+
+    await setClientBillingCycle(client, input.clientId, {
+      from: input.periodStart,
+      to: input.periodEnd,
+    });
 
     await client.query(
       `

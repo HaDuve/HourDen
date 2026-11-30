@@ -1,5 +1,10 @@
 import type { Client, InvoiceNumberingStrategy } from "@hourden/domain";
-import { deriveDefaultInvoicePrefix, isValidAnyInvoiceNumber } from "@hourden/domain";
+import {
+  deriveDefaultInvoicePrefix,
+  isValidAnyInvoiceNumber,
+  shiftBillingPeriod,
+  suggestBillingPeriod,
+} from "@hourden/domain";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
@@ -8,6 +13,7 @@ import { DateRangeFilter } from "./DateRangeFilter.js";
 import {
   billingPeriodFromSearchParams,
   currentMonthRange,
+  type DateRange,
 } from "./date-range.js";
 import { InvoicePreviewPane } from "./invoices/InvoicePreviewPane.js";
 import type { InvoiceAlert } from "./invoices/invoice-alert.js";
@@ -224,13 +230,16 @@ export default function InvoicesPage() {
   const { formatCurrency, formatIsoDate, locale } = useLocaleFormat();
   const formatBillingPeriod = (periodStart: string, periodEnd: string) =>
     `${formatIsoDate(periodStart)} – ${formatIsoDate(periodEnd)}`;
-  const initialRange =
-    billingPeriodFromSearchParams(searchParams) ?? currentMonthRange();
+  const periodFromUrl = billingPeriodFromSearchParams(searchParams);
+  const initialRange = periodFromUrl ?? currentMonthRange();
   const initialClientId = clientIdFromSearchParams(searchParams) ?? "";
   const [clients, setClients] = useState<Client[]>([]);
   const [clientId, setClientId] = useState(initialClientId);
   const [from, setFrom] = useState(initialRange.from);
   const [to, setTo] = useState(initialRange.to);
+  const [editingPeriod, setEditingPeriod] = useState(false);
+  const skipClientPeriodSuggestionRef = useRef(periodFromUrl !== null);
+  const periodSuggestionClientIdRef = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [alert, setAlert] = useState<InvoiceAlert | null>(null);
   const [previewAlert, setPreviewAlert] = useState<InvoiceAlert | null>(null);
@@ -417,6 +426,38 @@ export default function InvoicesPage() {
       selectedClient?.invoiceNumberSeqBeforeYear ?? false,
     );
   }, [clientId, clients]);
+
+  useEffect(() => {
+    if (loading || !clientId) {
+      return;
+    }
+    if (skipClientPeriodSuggestionRef.current) {
+      skipClientPeriodSuggestionRef.current = false;
+      periodSuggestionClientIdRef.current = clientId;
+      return;
+    }
+    if (periodSuggestionClientIdRef.current === clientId) {
+      return;
+    }
+    periodSuggestionClientIdRef.current = clientId;
+    const selectedClient = clients.find((client) => client.id === clientId);
+    if (!selectedClient) {
+      return;
+    }
+    const suggested = suggestBillingPeriod(
+      selectedClient.billingCycle,
+      issuedInvoices
+        .filter((invoice) => invoice.clientId === clientId)
+        .map((invoice) => ({
+          periodStart: invoice.periodStart,
+          periodEnd: invoice.periodEnd,
+          status: invoice.status,
+        })),
+    );
+    setFrom(suggested.from);
+    setTo(suggested.to);
+    setEditingPeriod(false);
+  }, [clientId, clients, issuedInvoices, loading]);
 
   useEffect(() => {
     return () => {
@@ -840,6 +881,13 @@ export default function InvoicesPage() {
           ),
         });
       }
+      setClients((current) =>
+        current.map((entry) =>
+          entry.id === clientId
+            ? { ...entry, billingCycle: { from, to } }
+            : entry,
+        ),
+      );
       await requestPreview();
     } catch (err) {
       setPlainAlert(t("invoices.issueFailed"));
@@ -1115,6 +1163,12 @@ export default function InvoicesPage() {
           from={from}
           to={to}
           periodLabel={t("invoices.billingPeriod")}
+          periodSummary={formatBillingPeriod(from, to)}
+          editingPeriod={editingPeriod}
+          onEditPeriod={() => setEditingPeriod(true)}
+          shiftRange={(range: DateRange, delta: number) =>
+            shiftBillingPeriod(range, delta)
+          }
           onChange={({ from: nextFrom, to: nextTo }) => {
             setFrom(nextFrom);
             setTo(nextTo);

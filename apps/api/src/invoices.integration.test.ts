@@ -74,6 +74,7 @@ async function createClient(
     legalName: string | null;
     addressLine1: string | null;
     addressLine2: string | null;
+    billingCycle: { from: string; to: string } | null;
   }>;
 }
 
@@ -383,6 +384,47 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
 
     expect(first.status).toBe(201);
     expect(second.status).toBe(201);
+  });
+
+  it("saves the issued Billing Period as the Client Billing Cycle", async () => {
+    const bandao = await createClient(getWorkspace().app, {
+      name: "Bandao",
+      legalName: "BANDAO Guidance GmbH",
+      addressLine1: "Schloßbergstraße 1",
+      addressLine2: "82319 Starnberg",
+    });
+    const ondojo = await createProject(getWorkspace().app, bandao.id, "Ondojo");
+
+    expect(bandao.billingCycle).toBeNull();
+
+    await getWorkspace().app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: ondojo.id,
+        description: "Cycle work",
+        startedAt: "2026-10-28T10:00:00.000Z",
+        endedAt: "2026-10-28T11:00:00.000Z",
+      }),
+    });
+
+    const issued = await getWorkspace().app.request("/api/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: bandao.id,
+        from: "2026-10-25",
+        to: "2026-11-21",
+      }),
+    });
+    expect(issued.status).toBe(201);
+
+    const clientRes = await getWorkspace().app.request(`/api/clients/${bandao.id}`);
+    expect(clientRes.status).toBe(200);
+    expect(await clientRes.json()).toMatchObject({
+      id: bandao.id,
+      billingCycle: { from: "2026-10-25", to: "2026-11-21" },
+    });
   });
 
   it("rejects editing an issued Invoice Billing Period that overlaps another", async () => {

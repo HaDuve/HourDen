@@ -254,4 +254,12 @@ export const MIGRATIONS: Migration[] = [
         ADD COLUMN IF NOT EXISTS invoice_email_body text;
     `,
   },
+  {
+    id: "017_client_billing_cycle",
+    sql: `
+      ALTER TABLE clients
+        ADD COLUMN IF NOT EXISTS billing_cycle_start date,
+        ADD COLUMN IF NOT EXISTS billing_cycle_end date;
+    `,
+  },
 ] as const;

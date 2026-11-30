@@ -426,12 +426,15 @@ export async function getClientForInvoice(
     email_greeting_name: string | null;
     invoice_email_subject: string | null;
     invoice_email_body: string | null;
+    billing_cycle_start: string | null;
+    billing_cycle_end: string | null;
   }>(
     `
       SELECT
         id, name, default_rate, legal_name, address_line1, address_line2,
         invoice_prefix, invoice_number_seq_before_year,
-        recipient_email, email_greeting_name, invoice_email_subject, invoice_email_body
+        recipient_email, email_greeting_name, invoice_email_subject, invoice_email_body,
+        billing_cycle_start::text, billing_cycle_end::text
       FROM clients
       WHERE id = $1 AND workspace_id = $2
     `,
@@ -440,6 +443,11 @@ export async function getClientForInvoice(
 
   const row = result.rows[0];
   if (!row) return null;
+
+  const billingCycle =
+    row.billing_cycle_start && row.billing_cycle_end
+      ? { from: row.billing_cycle_start, to: row.billing_cycle_end }
+      : null;
 
   return {
     id: row.id,
@@ -454,6 +462,7 @@ export async function getClientForInvoice(
     emailGreetingName: row.email_greeting_name,
     invoiceEmailSubject: row.invoice_email_subject,
     invoiceEmailBody: row.invoice_email_body,
+    billingCycle,
   };
 }
 

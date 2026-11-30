@@ -1,5 +1,10 @@
-import type { Client, CreateClientInput, UpdateClientInput } from "@hourden/domain";
-import type { Pool } from "pg";
+import type {
+  BillingPeriod,
+  Client,
+  CreateClientInput,
+  UpdateClientInput,
+} from "@hourden/domain";
+import type { Pool, PoolClient } from "pg";
 
 type ClientRow = {
   id: string;
@@ -14,15 +19,22 @@ type ClientRow = {
   email_greeting_name: string | null;
   invoice_email_subject: string | null;
   invoice_email_body: string | null;
+  billing_cycle_start: string | null;
+  billing_cycle_end: string | null;
 };
 
 const CLIENT_COLUMNS = `
   id, name, default_rate, legal_name, address_line1, address_line2,
   invoice_prefix, invoice_number_seq_before_year,
-  recipient_email, email_greeting_name, invoice_email_subject, invoice_email_body
+  recipient_email, email_greeting_name, invoice_email_subject, invoice_email_body,
+  billing_cycle_start::text, billing_cycle_end::text
 `;
 
 function rowToClient(row: ClientRow): Client {
+  const billingCycle =
+    row.billing_cycle_start && row.billing_cycle_end
+      ? { from: row.billing_cycle_start, to: row.billing_cycle_end }
+      : null;
   return {
     id: row.id,
     name: row.name,
@@ -36,6 +48,7 @@ function rowToClient(row: ClientRow): Client {
     emailGreetingName: row.email_greeting_name,
     invoiceEmailSubject: row.invoice_email_subject,
     invoiceEmailBody: row.invoice_email_body,
+    billingCycle,
   };
 }
 
@@ -165,6 +178,23 @@ export async function updateClient(
   }
 
   return rowToClient(result.rows[0]);
+}
+
+export async function setClientBillingCycle(
+  client: Pool | PoolClient,
+  clientId: string,
+  period: BillingPeriod,
+): Promise<void> {
+  await client.query(
+    `
+      UPDATE clients
+      SET billing_cycle_start = $1::date,
+          billing_cycle_end = $2::date,
+          updated_at = now()
+      WHERE id = $3
+    `,
+    [period.from, period.to, clientId],
+  );
 }
 
 export async function deleteClient(

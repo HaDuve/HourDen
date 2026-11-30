@@ -27,7 +27,7 @@ _Avoid_: Locale (as the user-facing term), i18n
 
 ## Time tracking
 
-**Client** — a billable organization or person you work for and invoice. Carries a default hourly **Billable Rate** and an **Invoice Prefix** (saved on first issue). Maps to Clockify's "Client" column and to invoice **Recipients** where they overlap (e.g. BANDAO, HANNAH). Delete is blocked while Projects still reference the Client (ADR-0005).
+**Client** — a billable organization or person you work for and invoice. Carries a default hourly **Billable Rate**, an **Invoice Prefix** (saved on first issue), and an optional **Billing Cycle**. Maps to Clockify's "Client" column and to invoice **Recipients** where they overlap (e.g. BANDAO, HANNAH). Delete is blocked while Projects still reference the Client (ADR-0005).
 _Avoid_: Customer (Portfolio glossary uses this for prospects), SME Client, Recipient (invoice-side name — see Billing)
 
 **Billable Rate** — default hourly rate in EUR on a **Client**; used to compute a Time Entry's amount (duration × rate).
@@ -103,7 +103,9 @@ _Avoid_: send email (HourDen does not transmit mail), SMTP
 **Sent** — status (and act of confirming delivery intent) that freezes an **Invoice**: **Issuance Snapshot** and number no longer change; covered **Invoiced Entries** lock. Reached when **Prepare Email** runs, the Operator confirms the mail app opened, and answers **Yes** to “Did you send it?”; **No** (or mail did not open) leaves/returns status `issued` (editable again). Not undone after a confirmed send — post-delivery fixes use **Voided** + replacement **Issue**. Existing rows created under the old “immutable at Issue” rule migrate to `sent`.
 _Avoid_: Unsent (not a status), delivered (no proof from the mail app)
 
-**Billing Period** — the date range of work included on an Invoice (typically one calendar month). On the Invoices tab, month quick controls (`< last this >`) above the date pickers set this/last calendar month or step one month from the current filter.
+**Billing Period** — the date range of work included on an Invoice. On the Invoices tab it shows as a read-only summary; **Change period** reveals the date pickers. Month quick controls (`< last this >`) set this/last calendar month; `< >` step one **Billing Cycle** (or one calendar month when the Client has none). Deep links with explicit `from`/`to` win over the saved cycle.
+
+**Billing Cycle** — per-**Client** memory of the last issued **Billing Period** (nullable = calendar month). The Invoices screen is the source of truth: **Issue** saves the issued period as the Client's cycle. The suggested next period starts the day after the saved period ends and ends on the same day of the month one month later, capped at month length (a period ending on the month's last day stays end-of-month). If the saved period has no non-voided Invoice yet, it is suggested again.
 
 **Dashboard** — a **Workspace** overview screen (Clockify dashboard analogue) summarizing tracked time and billable value over a selected date range: headline totals (total time, total billable amount, top **Project**, top **Client**), a per-day time distribution, a by-**Client** distribution, and a ranked list of most-tracked activities (by **Description**). Read-only — no entry editing happens here. Shares the same month quick controls (`< last this >`) as Report and Invoices. A primary navigation destination alongside Tracker and Invoices; the default landing screen remains **Tracker**.
 _Avoid_: Analytics, Overview, Insights (in nav copy — the label is "Dashboard")

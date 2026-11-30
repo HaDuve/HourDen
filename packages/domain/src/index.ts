@@ -15,6 +15,18 @@ export type {
   UpdateClientInput,
 } from "./client.js";
 export type {
+  BillingCycle,
+  BillingPeriod,
+  InvoicePeriodRef,
+} from "./billing-cycle.js";
+export {
+  calendarMonthPeriod,
+  nextBillingPeriod,
+  previousBillingPeriod,
+  shiftBillingPeriod,
+  suggestBillingPeriod,
+} from "./billing-cycle.js";
+export type {
   Project,
   CreateProjectInput,
   UpdateProjectInput,

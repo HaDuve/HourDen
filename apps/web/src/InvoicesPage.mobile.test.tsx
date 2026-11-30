@@ -20,6 +20,7 @@ const bandaoClient = {
   addressLine1: "Schloßbergstraße 1",
   addressLine2: "82319 Starnberg",
   invoicePrefix: null,
+  billingCycle: null,
 };
 
 describe("InvoicesPage mobile layout", () => {
