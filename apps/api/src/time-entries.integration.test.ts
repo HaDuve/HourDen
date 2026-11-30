@@ -990,7 +990,7 @@ describeWithAuthenticatedWorkspace("Time Entry API", (getWorkspace) => {
       })
     ).json();
 
-    const boundary = await getWorkspace().app.request(
+    const startBoundary = await getWorkspace().app.request(
       `/api/time-entries/${created.id}/split`,
       {
         method: "POST",
@@ -998,8 +998,34 @@ describeWithAuthenticatedWorkspace("Time Entry API", (getWorkspace) => {
         body: JSON.stringify({ splitAt: "2026-07-03T08:00:00.000Z" }),
       },
     );
-    expect(boundary.status).toBe(400);
-    expect(await boundary.json()).toEqual({
+    expect(startBoundary.status).toBe(400);
+    expect(await startBoundary.json()).toEqual({
+      error: "splitAt must be strictly inside the Time Entry",
+    });
+
+    const endBoundary = await getWorkspace().app.request(
+      `/api/time-entries/${created.id}/split`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ splitAt: "2026-07-03T10:00:00.000Z" }),
+      },
+    );
+    expect(endBoundary.status).toBe(400);
+    expect(await endBoundary.json()).toEqual({
+      error: "splitAt must be strictly inside the Time Entry",
+    });
+
+    const outsideInterval = await getWorkspace().app.request(
+      `/api/time-entries/${created.id}/split`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ splitAt: "2026-07-03T11:00:00.000Z" }),
+      },
+    );
+    expect(outsideInterval.status).toBe(400);
+    expect(await outsideInterval.json()).toEqual({
       error: "splitAt must be strictly inside the Time Entry",
     });
 

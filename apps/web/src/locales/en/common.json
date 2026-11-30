@@ -258,7 +258,6 @@
     "splitInvalid": "Split time must be strictly inside the entry",
     "splitFailed": "Failed to split entry",
     "splitDisabledInvoiced": "Invoiced Time Entries cannot be split",
-    "splitDisabledRunning": "The Running Timer cannot be split",
     "loadFailed": "Failed to load entries",
     "saveFailed": "Failed to save entry",
     "deleteFailed": "Failed to delete entry",

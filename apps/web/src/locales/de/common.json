@@ -258,7 +258,6 @@
     "splitInvalid": "Teilungszeit muss streng innerhalb des Eintrags liegen",
     "splitFailed": "Eintrag konnte nicht geteilt werden",
     "splitDisabledInvoiced": "Abgerechnete Zeiteinträge können nicht geteilt werden",
-    "splitDisabledRunning": "Der laufende Timer kann nicht geteilt werden",
     "loadFailed": "Einträge konnten nicht geladen werden",
     "saveFailed": "Eintrag konnte nicht gespeichert werden",
     "deleteFailed": "Eintrag konnte nicht gelöscht werden",

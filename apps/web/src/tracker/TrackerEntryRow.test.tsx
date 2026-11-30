@@ -415,6 +415,11 @@ describe("TrackerEntryRow", () => {
       "title",
       "Invoiced Time Entries cannot be split",
     );
+    const reasonId = splitButton.getAttribute("aria-describedby");
+    expect(reasonId).toBeTruthy();
+    const reason = document.getElementById(reasonId!);
+    expect(reason).toHaveTextContent(/invoiced time entries cannot be split/i);
+    expect(splitButton.parentElement).toContainElement(reason);
   });
 
   it("does not offer Split entry for the Running Timer", () => {
@@ -442,8 +447,12 @@ describe("TrackerEntryRow", () => {
     expect(deleteButton.className).not.toMatch(/border-destructive/);
   });
 
-  it("keeps a quiet overflow delete control visible on mobile", () => {
+  it("uses a short Split label on mobile so the row actions stay compact", () => {
     renderRow({ isMobile: true });
+
+    const splitButton = screen.getByRole("button", { name: /^split entry$/i });
+    expect(splitButton).toHaveTextContent(/^split$/i);
+    expect(splitButton).not.toHaveTextContent(/split entry/i);
 
     const deleteButton = screen.getByRole("button", { name: /^delete$/i });
     expect(deleteButton).toHaveTextContent("…");

@@ -1,7 +1,7 @@
 import type { DescriptionSuggestion, TimeEntry, UpdateTimeEntryInput } from "@hourden/domain";
 import Calendar from "lucide-react/icons/calendar";
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { DescriptionAutocomplete } from "../DescriptionAutocomplete.js";
 import {
   inputClass,
@@ -95,11 +95,10 @@ export function TrackerEntryRow({
   const lockedReadOnlyHelp = entry.locked
     ? t("tracker.invoicedReadOnlyHelp")
     : undefined;
-  const splitDisabledReason = entry.isRunning
-    ? t("tracker.splitDisabledRunning")
-    : entry.invoiced
-      ? t("tracker.splitDisabledInvoiced")
-      : undefined;
+  const splitDisabledReason = entry.invoiced
+    ? t("tracker.splitDisabledInvoiced")
+    : undefined;
+  const splitDisabledReasonId = useId();
 
   const [activeField, setActiveField] = useState<EditableField | null>(null);
   const [splitOpen, setSplitOpen] = useState(false);
@@ -514,6 +513,9 @@ export function TrackerEntryRow({
               onClick={() => setSplitOpen(true)}
               disabled={saving || Boolean(splitDisabledReason)}
               aria-label={t("tracker.splitEntry")}
+              aria-describedby={
+                splitDisabledReason ? splitDisabledReasonId : undefined
+              }
               title={splitDisabledReason}
               className={
                 isMobile
@@ -521,8 +523,13 @@ export function TrackerEntryRow({
                   : "rounded-md px-2 py-1.5 text-sm text-muted opacity-0 hover:bg-surface-hover hover:text-content focus:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
               }
             >
-              {t("tracker.splitEntry")}
+              {isMobile ? t("tracker.split") : t("tracker.splitEntry")}
             </button>
+            {splitDisabledReason ? (
+              <span id={splitDisabledReasonId} className="sr-only">
+                {splitDisabledReason}
+              </span>
+            ) : null}
             <button
               type="button"
               onClick={onDelete}
