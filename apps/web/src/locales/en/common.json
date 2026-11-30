@@ -40,12 +40,16 @@
     "nextMonth": "Next month",
     "previousPeriod": "Previous period",
     "nextPeriod": "Next period",
+    "lastPeriod": "Last period",
+    "thisPeriod": "This period",
     "changePeriod": "Change period",
     "from": "From",
     "to": "To"
   },
   "report": {
     "title": "Report",
+    "client": "Client",
+    "allClients": "All clients",
     "exportCsv": "Export CSV",
     "exporting": "Exporting…",
     "loading": "Loading report…",

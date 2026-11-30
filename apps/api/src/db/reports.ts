@@ -33,7 +33,15 @@ export async function listReportEntriesForRange(
   from: string,
   to: string,
   timeZone = reportTimeZone(),
+  clientId?: string,
 ): Promise<ReportEntryRow[]> {
+  const params: unknown[] = [workspaceId, from, to, timeZone];
+  let clientFilter = "";
+  if (clientId) {
+    params.push(clientId);
+    clientFilter = `AND p.client_id = $${params.length}`;
+  }
+
   const result = await pool.query<ReportEntryRow>(
     `
       SELECT
@@ -56,9 +64,10 @@ export async function listReportEntriesForRange(
         AND trim(te.description) <> ''
         AND ((te.started_at AT TIME ZONE $4)::date >= $2::date)
         AND ((te.started_at AT TIME ZONE $4)::date <= $3::date)
+        ${clientFilter}
       ORDER BY te.started_at ASC
     `,
-    [workspaceId, from, to, timeZone],
+    params,
   );
 
   return result.rows;

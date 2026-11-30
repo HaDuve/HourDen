@@ -24,6 +24,9 @@ type DateRangeFilterProps = {
   shiftRange?: (range: DateRange, delta: number) => DateRange;
   /** Aria labels for ‹ › — default month; period when stepping a Billing Cycle. */
   stepLabel?: "month" | "period";
+  /** When set with lastRange, this/last quick controls use these instead of calendar months. */
+  thisRange?: () => DateRange;
+  lastRange?: () => DateRange;
   /** Read-only summary; date pickers stay behind Change period when not editing. */
   periodSummary?: string;
   editingPeriod?: boolean;
@@ -42,6 +45,8 @@ export function DateRangeFilter({
   periodLabel,
   shiftRange = shiftMonthRange,
   stepLabel = "month",
+  thisRange,
+  lastRange,
   periodSummary,
   editingPeriod = true,
   onEditPeriod,
@@ -49,16 +54,32 @@ export function DateRangeFilter({
   const { t } = useTranslation();
   const range = { from, to };
   const isMobile = useIsMobile();
-  const thisMonthActive = isThisMonthRange(range);
-  const lastMonthActive = isLastMonthRange(range);
-  const previousLabel =
-    stepLabel === "period"
-      ? t("dateRange.previousPeriod")
-      : t("dateRange.previousMonth");
-  const nextLabel =
-    stepLabel === "period"
-      ? t("dateRange.nextPeriod")
-      : t("dateRange.nextMonth");
+  const periodQuickControls =
+    thisRange !== undefined && lastRange !== undefined;
+  const usePeriodNavLabels =
+    stepLabel === "period" ||
+    periodQuickControls ||
+    shiftRange !== shiftMonthRange;
+  const resolvedThis = thisRange?.() ?? currentMonthRange();
+  const resolvedLast = lastRange?.() ?? lastMonthRange();
+  const thisActive = periodQuickControls
+    ? range.from === resolvedThis.from && range.to === resolvedThis.to
+    : isThisMonthRange(range);
+  const lastActive = periodQuickControls
+    ? range.from === resolvedLast.from && range.to === resolvedLast.to
+    : isLastMonthRange(range);
+  const previousLabel = usePeriodNavLabels
+    ? t("dateRange.previousPeriod")
+    : t("dateRange.previousMonth");
+  const nextLabel = usePeriodNavLabels
+    ? t("dateRange.nextPeriod")
+    : t("dateRange.nextMonth");
+  const lastLabel = periodQuickControls
+    ? t("dateRange.lastPeriod")
+    : t("dateRange.lastMonth");
+  const thisLabel = periodQuickControls
+    ? t("dateRange.thisPeriod")
+    : t("dateRange.thisMonth");
   const showPickers = editingPeriod || periodSummary === undefined;
   const quickButtonClass = (active: boolean) =>
     isMobile
@@ -88,19 +109,19 @@ export function DateRangeFilter({
         </button>
         <button
           type="button"
-          className={quickButtonClass(lastMonthActive)}
-          aria-pressed={lastMonthActive}
-          onClick={() => onChange(lastMonthRange())}
+          className={quickButtonClass(lastActive)}
+          aria-pressed={lastActive}
+          onClick={() => onChange(lastRange ? lastRange() : lastMonthRange())}
         >
-          {t("dateRange.lastMonth")}
+          {lastLabel}
         </button>
         <button
           type="button"
-          className={quickButtonClass(thisMonthActive)}
-          aria-pressed={thisMonthActive}
-          onClick={() => onChange(currentMonthRange())}
+          className={quickButtonClass(thisActive)}
+          aria-pressed={thisActive}
+          onClick={() => onChange(thisRange ? thisRange() : currentMonthRange())}
         >
-          {t("dateRange.thisMonth")}
+          {thisLabel}
         </button>
         <button
           type="button"

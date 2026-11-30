@@ -1,10 +1,31 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import ReportPage from "./ReportPage.js";
 import { mockMobileViewport } from "./test/viewport.js";
 
+function renderReportPage() {
+  return render(
+    <MemoryRouter initialEntries={["/report"]}>
+      <ReportPage />
+    </MemoryRouter>,
+  );
+}
+
 function reportWithLinesFetchMock() {
   return vi.fn().mockImplementation((url: string) => {
+    if (url === "/api/clients") {
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ clients: [] }),
+      });
+    }
+    if (url === "/api/invoices") {
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ invoices: [] }),
+      });
+    }
     if (url.startsWith("/api/reports?")) {
       return Promise.resolve({
         ok: true,
@@ -42,7 +63,7 @@ describe("ReportPage mobile layout", () => {
     mockMobileViewport();
     vi.stubGlobal("fetch", reportWithLinesFetchMock());
 
-    render(<ReportPage />);
+    renderReportPage();
 
     await waitFor(() => {
       expect(screen.getByText("Consulting")).toBeInTheDocument();
@@ -57,7 +78,7 @@ describe("ReportPage mobile layout", () => {
     mockMobileViewport();
     vi.stubGlobal("fetch", reportWithLinesFetchMock());
 
-    render(<ReportPage />);
+    renderReportPage();
 
     await waitFor(() => {
       expect(screen.getByText("Consulting")).toBeInTheDocument();
@@ -68,5 +89,17 @@ describe("ReportPage mobile layout", () => {
     const amountValue = within(card).getByText(/€60\.00/);
     expect(durationValue).toHaveClass("tabular-nums", "font-numeric", "text-right");
     expect(amountValue).toHaveClass("tabular-nums", "font-numeric", "text-right");
+  });
+
+  it("keeps the Client selector usable on mobile", async () => {
+    mockMobileViewport();
+    vi.stubGlobal("fetch", reportWithLinesFetchMock());
+
+    renderReportPage();
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/^client$/i)).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText(/^client$/i)).toHaveClass("min-h-11");
   });
 });

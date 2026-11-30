@@ -40,12 +40,16 @@
     "nextMonth": "Nächster Monat",
     "previousPeriod": "Vorheriger Zeitraum",
     "nextPeriod": "Nächster Zeitraum",
+    "lastPeriod": "Letzter Zeitraum",
+    "thisPeriod": "Dieser Zeitraum",
     "changePeriod": "Zeitraum ändern",
     "from": "Von",
     "to": "Bis"
   },
   "report": {
     "title": "Bericht",
+    "client": "Kunde",
+    "allClients": "Alle Kunden",
     "exportCsv": "CSV exportieren",
     "exporting": "Export läuft…",
     "loading": "Bericht wird geladen…",

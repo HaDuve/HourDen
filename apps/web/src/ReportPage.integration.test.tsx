@@ -2,8 +2,17 @@ import "./test/load-env.js";
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { describeWithAuthenticatedWorkspace } from "./test/describe-with-live-api.js";
 import ReportPage from "./ReportPage.js";
+
+function renderReportPage() {
+  return render(
+    <MemoryRouter initialEntries={["/report"]}>
+      <ReportPage />
+    </MemoryRouter>,
+  );
+}
 
 const JUNE_2026 = new Date("2026-06-15T12:00:00.000Z");
 
@@ -71,7 +80,7 @@ describeWithAuthenticatedWorkspace("ReportPage with live API", () => {
       }),
     });
 
-    render(<ReportPage />);
+    renderReportPage();
 
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Bandao" })).toBeInTheDocument();
@@ -101,7 +110,7 @@ describeWithAuthenticatedWorkspace("ReportPage with live API", () => {
     URL.revokeObjectURL = vi.fn() as typeof URL.revokeObjectURL;
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click");
 
-    render(<ReportPage />);
+    renderReportPage();
 
     await waitFor(() => {
       expect(screen.getByText("Development Call")).toBeInTheDocument();

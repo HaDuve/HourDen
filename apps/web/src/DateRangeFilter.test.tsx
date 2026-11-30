@@ -172,6 +172,66 @@ describe("DateRangeFilter", () => {
     });
   });
 
+  it("uses custom this/last ranges for cycle-aware quick controls", () => {
+    const onChange = vi.fn();
+    const thisRange = vi.fn(() => ({
+      from: "2026-11-25",
+      to: "2026-12-24",
+    }));
+    const lastRange = vi.fn(() => ({
+      from: "2026-10-25",
+      to: "2026-11-24",
+    }));
+
+    render(
+      <DateRangeFilter
+        from="2026-09-25"
+        to="2026-10-24"
+        onChange={onChange}
+        shiftRange={vi.fn()}
+        thisRange={thisRange}
+        lastRange={lastRange}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: /^this period$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^last period$/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^this period$/i }));
+    expect(onChange).toHaveBeenCalledWith({
+      from: "2026-11-25",
+      to: "2026-12-24",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^last period$/i }));
+    expect(onChange).toHaveBeenCalledWith({
+      from: "2026-10-25",
+      to: "2026-11-24",
+    });
+  });
+
+  it("marks this period as pressed when the range matches thisRange", () => {
+    render(
+      <DateRangeFilter
+        from="2026-11-25"
+        to="2026-12-24"
+        onChange={vi.fn()}
+        shiftRange={vi.fn()}
+        thisRange={() => ({ from: "2026-11-25", to: "2026-12-24" })}
+        lastRange={() => ({ from: "2026-10-25", to: "2026-11-24" })}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: /^this period$/i })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: /^last period$/i })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
   it("shows a read-only period summary until Change period is clicked", () => {
     render(
       <DateRangeFilter
