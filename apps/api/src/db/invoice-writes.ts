@@ -189,12 +189,12 @@ export async function createInvoice(
         SET invoice_prefix = $1,
             invoice_number_seq_before_year = $2,
             updated_at = now()
-        WHERE id = $3
+        WHERE id = $3 AND workspace_id = $4
       `,
-      [prefix, invoiceNumberSeqBeforeYear, input.clientId],
+      [prefix, invoiceNumberSeqBeforeYear, input.clientId, input.workspaceId],
     );
 
-    await setClientBillingCycle(client, input.clientId, {
+    await setClientBillingCycle(client, input.workspaceId, input.clientId, {
       from: input.periodStart,
       to: input.periodEnd,
     });
@@ -573,12 +573,12 @@ export async function updateIssuedInvoice(
         SET invoice_prefix = $1,
             invoice_number_seq_before_year = $2,
             updated_at = now()
-        WHERE id = $3
+        WHERE id = $3 AND workspace_id = $4
       `,
-      [prefix, invoiceNumberSeqBeforeYear, input.clientId],
+      [prefix, invoiceNumberSeqBeforeYear, input.clientId, input.workspaceId],
     );
 
-    await setClientBillingCycle(client, input.clientId, {
+    await setClientBillingCycle(client, input.workspaceId, input.clientId, {
       from: input.periodStart,
       to: input.periodEnd,
     });

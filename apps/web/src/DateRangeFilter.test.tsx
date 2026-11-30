@@ -156,6 +156,7 @@ describe("DateRangeFilter", () => {
         to="2026-11-24"
         onChange={onChange}
         shiftRange={shiftRange}
+        stepLabel="period"
       />,
     );
 

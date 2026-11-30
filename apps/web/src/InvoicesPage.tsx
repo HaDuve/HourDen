@@ -1123,6 +1123,8 @@ export default function InvoicesPage() {
   const isMobile = useIsMobile();
   const primaryButtonClass = mobilePrimaryButtonClass(isMobile);
   const secondaryButtonClass = mobileSecondaryButtonClass(isMobile);
+  const selectedClient = clients.find((client) => client.id === clientId);
+  const hasBillingCycle = selectedClient?.billingCycle != null;
 
   return (
     <PageMain>
@@ -1166,9 +1168,13 @@ export default function InvoicesPage() {
           periodSummary={formatBillingPeriod(from, to)}
           editingPeriod={editingPeriod}
           onEditPeriod={() => setEditingPeriod(true)}
-          shiftRange={(range: DateRange, delta: number) =>
-            shiftBillingPeriod(range, delta)
+          shiftRange={
+            hasBillingCycle
+              ? (range: DateRange, delta: number) =>
+                  shiftBillingPeriod(range, delta)
+              : undefined
           }
+          stepLabel={hasBillingCycle ? "period" : "month"}
           onChange={({ from: nextFrom, to: nextTo }) => {
             setFrom(nextFrom);
             setTo(nextTo);

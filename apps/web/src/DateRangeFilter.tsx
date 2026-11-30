@@ -22,6 +22,8 @@ type DateRangeFilterProps = {
   periodLabel?: string;
   /** When set, ‹ › use this instead of calendar-month stepping. */
   shiftRange?: (range: DateRange, delta: number) => DateRange;
+  /** Aria labels for ‹ › — default month; period when stepping a Billing Cycle. */
+  stepLabel?: "month" | "period";
   /** Read-only summary; date pickers stay behind Change period when not editing. */
   periodSummary?: string;
   editingPeriod?: boolean;
@@ -39,6 +41,7 @@ export function DateRangeFilter({
   onChange,
   periodLabel,
   shiftRange = shiftMonthRange,
+  stepLabel = "month",
   periodSummary,
   editingPeriod = true,
   onEditPeriod,
@@ -48,13 +51,14 @@ export function DateRangeFilter({
   const isMobile = useIsMobile();
   const thisMonthActive = isThisMonthRange(range);
   const lastMonthActive = isLastMonthRange(range);
-  const cycleAware = shiftRange !== shiftMonthRange;
-  const previousLabel = cycleAware
-    ? t("dateRange.previousPeriod")
-    : t("dateRange.previousMonth");
-  const nextLabel = cycleAware
-    ? t("dateRange.nextPeriod")
-    : t("dateRange.nextMonth");
+  const previousLabel =
+    stepLabel === "period"
+      ? t("dateRange.previousPeriod")
+      : t("dateRange.previousMonth");
+  const nextLabel =
+    stepLabel === "period"
+      ? t("dateRange.nextPeriod")
+      : t("dateRange.nextMonth");
   const showPickers = editingPeriod || periodSummary === undefined;
   const quickButtonClass = (active: boolean) =>
     isMobile

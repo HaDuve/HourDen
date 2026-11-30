@@ -182,6 +182,7 @@ export async function updateClient(
 
 export async function setClientBillingCycle(
   client: Pool | PoolClient,
+  workspaceId: string,
   clientId: string,
   period: BillingPeriod,
 ): Promise<void> {
@@ -191,9 +192,9 @@ export async function setClientBillingCycle(
       SET billing_cycle_start = $1::date,
           billing_cycle_end = $2::date,
           updated_at = now()
-      WHERE id = $3
+      WHERE id = $3 AND workspace_id = $4
     `,
-    [period.from, period.to, clientId],
+    [period.from, period.to, clientId, workspaceId],
   );
 }
 
