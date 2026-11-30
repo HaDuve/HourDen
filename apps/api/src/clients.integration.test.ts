@@ -18,6 +18,7 @@ describeWithAuthenticatedWorkspace("Client API", (getWorkspace) => {
       addressLine1: null,
       addressLine2: null,
       billingCycle: null,
+      monthlyHourCap: null,
     });
     expect(client.id).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
@@ -170,6 +171,41 @@ describeWithAuthenticatedWorkspace("Client API", (getWorkspace) => {
     });
 
     expect(res.status).toBe(404);
+  });
+
+  it("persists a nullable Monthly Hour Cap on create and update", async () => {
+    const created = await (
+      await getWorkspace().app.request("/api/clients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Bandao",
+          defaultRate: 60,
+          monthlyHourCap: 40.5,
+        }),
+      })
+    ).json();
+
+    expect(created.monthlyHourCap).toBe(40.5);
+
+    const cleared = await (
+      await getWorkspace().app.request(`/api/clients/${created.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ monthlyHourCap: null }),
+      })
+    ).json();
+    expect(cleared.monthlyHourCap).toBeNull();
+
+    const rejected = await getWorkspace().app.request(
+      `/api/clients/${created.id}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ monthlyHourCap: 0 }),
+      },
+    );
+    expect(rejected.status).toBe(400);
   });
 
   it("allows Recipient fields to be empty on create and filled in later", async () => {

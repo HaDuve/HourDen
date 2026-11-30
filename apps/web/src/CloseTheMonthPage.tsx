@@ -254,6 +254,18 @@ export default function CloseTheMonthPage() {
                   </p>
                 </div>
 
+                {client.overCapByHours != null &&
+                client.trackedHours != null &&
+                client.monthlyHourCap != null ? (
+                  <p className={`mt-2 ${bodyTextClass}`} role="status">
+                    {t("closeTheMonth.overCap", {
+                      over: client.overCapByHours,
+                      tracked: client.trackedHours,
+                      cap: client.monthlyHourCap,
+                    })}
+                  </p>
+                ) : null}
+
                 {client.missingRecipient ? (
                   <p className={`mt-2 ${bodyTextClass}`}>
                     {t("closeTheMonth.missingRecipient")}{" "}

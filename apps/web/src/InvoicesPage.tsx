@@ -250,6 +250,11 @@ export default function InvoicesPage() {
   const [loading, setLoading] = useState(true);
   const [alert, setAlert] = useState<InvoiceAlert | null>(null);
   const [previewAlert, setPreviewAlert] = useState<InvoiceAlert | null>(null);
+  const [overCapWarning, setOverCapWarning] = useState<{
+    overCapByHours: number;
+    trackedHours: number;
+    monthlyHourCap: number;
+  } | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [issuing, setIssuing] = useState(false);
   const [invoiceNumber, setInvoiceNumber] = useState<string | null>(null);
@@ -353,6 +358,7 @@ export default function InvoicesPage() {
   const clearPreview = useCallback(() => {
     clearPreviewBlob();
     setPreviewAlert(null);
+    setOverCapWarning(null);
     setInvoiceNumber(null);
     setInvoicePrefix(null);
     setSuggestedInvoiceNumber(null);
@@ -365,6 +371,7 @@ export default function InvoicesPage() {
 
   const clearPreviewResult = useCallback(() => {
     clearPreviewBlob();
+    setOverCapWarning(null);
     setInvoiceNumber(null);
     setInvoicePrefix(null);
     setSuggestedInvoiceNumber(null);
@@ -610,6 +617,17 @@ export default function InvoicesPage() {
           );
         const exists =
           res.headers.get("X-Invoice-Number-Exists") === "true";
+        const overCapHeader = res.headers.get("X-Over-Cap-By-Hours");
+        const trackedHeader = res.headers.get("X-Tracked-Hours");
+        const capHeader = res.headers.get("X-Monthly-Hour-Cap");
+        const nextOverCap =
+          overCapHeader != null && trackedHeader != null && capHeader != null
+            ? {
+                overCapByHours: Number(overCapHeader),
+                trackedHours: Number(trackedHeader),
+                monthlyHourCap: Number(capHeader),
+              }
+            : null;
 
         const blob = await res.blob();
         if (requestId !== previewRequestIdRef.current) {
@@ -626,6 +644,7 @@ export default function InvoicesPage() {
         previewBlobRef.current = blob;
         previewFilenameRef.current = filename;
         setPreviewUrl(url);
+        setOverCapWarning(nextOverCap);
         setInvoiceNumber(nextInvoiceNumber);
         setInvoicePrefix(nextPrefix);
         setSuggestedInvoiceNumber(nextSuggested);
@@ -1198,6 +1217,7 @@ export default function InvoicesPage() {
         previewing={previewing}
         previewUrl={previewUrl}
         previewAlert={previewAlert}
+        overCapWarning={overCapWarning}
         previewIframeSrc={previewIframeSrc}
         buttonClass={secondaryButtonClass}
         onDownload={handleDownloadPreview}

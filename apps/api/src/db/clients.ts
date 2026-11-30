@@ -21,13 +21,15 @@ type ClientRow = {
   invoice_email_body: string | null;
   billing_cycle_start: string | null;
   billing_cycle_end: string | null;
+  monthly_hour_cap: string | null;
 };
 
 const CLIENT_COLUMNS = `
   id, name, default_rate, legal_name, address_line1, address_line2,
   invoice_prefix, invoice_number_seq_before_year,
   recipient_email, email_greeting_name, invoice_email_subject, invoice_email_body,
-  billing_cycle_start::text, billing_cycle_end::text
+  billing_cycle_start::text, billing_cycle_end::text,
+  monthly_hour_cap
 `;
 
 function rowToClient(row: ClientRow): Client {
@@ -49,6 +51,8 @@ function rowToClient(row: ClientRow): Client {
     invoiceEmailSubject: row.invoice_email_subject,
     invoiceEmailBody: row.invoice_email_body,
     billingCycle,
+    monthlyHourCap:
+      row.monthly_hour_cap === null ? null : Number(row.monthly_hour_cap),
   };
 }
 
@@ -65,9 +69,10 @@ export async function createClient(
         default_rate,
         legal_name,
         address_line1,
-        address_line2
+        address_line2,
+        monthly_hour_cap
       )
-      VALUES ($1, $2, $3, $4, $5, $6)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
       RETURNING ${CLIENT_COLUMNS}
     `,
     [
@@ -77,6 +82,7 @@ export async function createClient(
       input.legalName ?? null,
       input.addressLine1 ?? null,
       input.addressLine2 ?? null,
+      input.monthlyHourCap ?? null,
     ],
   );
 
@@ -147,6 +153,9 @@ export async function updateClient(
   }
   if (input.invoiceEmailBody !== undefined) {
     addField("invoice_email_body", input.invoiceEmailBody);
+  }
+  if (input.monthlyHourCap !== undefined) {
+    addField("monthly_hour_cap", input.monthlyHourCap);
   }
 
   if (assignments.length === 0) {

@@ -5,6 +5,7 @@ import {
 import type { InvoiceIssuanceSnapshot } from "@hourden/domain/invoice-issuance-snapshot";
 import type { GroupedReportLine, InvoiceBlockerCode, InvoiceNumberingStrategy } from "@hourden/domain";
 import {
+  computeMonthlyHourCapStatus,
   isValidInvoiceNumber,
   isValidInvoicePrefix,
   isValidPrefixedInvoiceNumber,
@@ -41,7 +42,7 @@ import {
 } from "./db/invoice-writes.js";
 import { buildIssuedInvoicesZip } from "./invoice-export.js";
 import { invoiceFilename } from "./invoice-path.js";
-import { listClients } from "./db/clients.js";
+import { getClientById, listClients } from "./db/clients.js";
 import { listMonthReadinessEntriesForRange } from "./db/time-entries.js";
 import {
   getWorkspaceCalendarTimezone,
@@ -610,6 +611,7 @@ export function createInvoicesRouter(pool: Pool) {
         ),
         from: period.from,
         to: period.to,
+        monthlyHourCap: client.monthlyHourCap,
       };
     });
 
@@ -906,6 +908,40 @@ export function createInvoicesRouter(pool: Pool) {
       c.header("X-Suggested-Invoice-Prefix", prefix);
     }
     c.header("X-Invoice-Number-Exists", numberExists ? "true" : "false");
+
+    const fullClient = await getClientById(
+      pool,
+      prepared.workspaceId,
+      prepared.client.id,
+    );
+    if (fullClient?.monthlyHourCap != null) {
+      const timeZone = await getWorkspaceCalendarTimezone(
+        pool,
+        prepared.workspaceId,
+      );
+      const hourEntries = await listMonthReadinessEntriesForRange(
+        pool,
+        prepared.workspaceId,
+        prepared.range.from,
+        prepared.range.to,
+        timeZone,
+      );
+      const hourCap = computeMonthlyHourCapStatus(
+        fullClient.monthlyHourCap,
+        hourEntries
+          .filter((entry) => entry.clientId === prepared.client.id)
+          .map((entry) => ({
+            startedAt: entry.startedAt,
+            endedAt: entry.endedAt,
+            billable: entry.billable,
+          })),
+      );
+      if (hourCap?.overCapByHours != null) {
+        c.header("X-Monthly-Hour-Cap", String(hourCap.monthlyHourCap));
+        c.header("X-Tracked-Hours", String(hourCap.trackedHours));
+        c.header("X-Over-Cap-By-Hours", String(hourCap.overCapByHours));
+      }
+    }
 
     return c.body(new Uint8Array(pdf), 200);
   });

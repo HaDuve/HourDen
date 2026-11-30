@@ -6,6 +6,30 @@ import { InvoicePreviewPane } from "./InvoicePreviewPane.js";
 const noop = () => {};
 
 describe("InvoicePreviewPane", () => {
+  it("shows an over-cap warning banner with cap and tracked hours", () => {
+    render(
+      <MemoryRouter>
+        <InvoicePreviewPane
+          previewing={false}
+          previewUrl={null}
+          previewAlert={null}
+          overCapWarning={{
+            overCapByHours: 6.5,
+            trackedHours: 46.5,
+            monthlyHourCap: 40,
+          }}
+          previewIframeSrc={(url) => url}
+          buttonClass="btn"
+          onDownload={noop}
+          onFullscreen={noop}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByText(/Over Monthly Hour Cap by 6\.5 h \(46\.5 \/ 40 h\)/i),
+    ).toBeInTheDocument();
+  });
   it("reserves preview height with a skeleton while previewing so the layout does not jump", () => {
     const { rerender } = render(
       <MemoryRouter>

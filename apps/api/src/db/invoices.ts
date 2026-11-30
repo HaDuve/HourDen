@@ -428,13 +428,15 @@ export async function getClientForInvoice(
     invoice_email_body: string | null;
     billing_cycle_start: string | null;
     billing_cycle_end: string | null;
+    monthly_hour_cap: string | null;
   }>(
     `
       SELECT
         id, name, default_rate, legal_name, address_line1, address_line2,
         invoice_prefix, invoice_number_seq_before_year,
         recipient_email, email_greeting_name, invoice_email_subject, invoice_email_body,
-        billing_cycle_start::text, billing_cycle_end::text
+        billing_cycle_start::text, billing_cycle_end::text,
+        monthly_hour_cap
       FROM clients
       WHERE id = $1 AND workspace_id = $2
     `,
@@ -463,6 +465,8 @@ export async function getClientForInvoice(
     invoiceEmailSubject: row.invoice_email_subject,
     invoiceEmailBody: row.invoice_email_body,
     billingCycle,
+    monthlyHourCap:
+      row.monthly_hour_cap === null ? null : Number(row.monthly_hour_cap),
   };
 }
 

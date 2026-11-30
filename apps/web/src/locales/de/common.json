@@ -144,6 +144,7 @@
     "selectClientBeforePreview": "Kunde vor der Vorschau auswählen",
     "previewFailed": "Rechnungsvorschau konnte nicht erstellt werden",
     "previewRetry": "Erneut versuchen",
+    "overCapWarning": "Über monatliches Stundenlimit um {{over}} h ({{tracked}} / {{cap}} h)",
     "selectClientBeforeIssue": "Kunde vor dem Ausstellen auswählen",
     "setupInvoiceSenderBeforeIssue": "Rechnungsabsender vor dem Ausstellen einrichten",
     "chooseNumberingStrategy": "Nummernfolge für zukünftige Rechnungen festlegen",
@@ -327,6 +328,7 @@
     "empty": "Noch keine Kunden. Legen Sie Ihren ersten Kunden an, um abrechenbare Arbeit zu erfassen.",
     "name": "Name",
     "defaultRate": "Standardstundensatz (€/h)",
+    "monthlyHourCap": "Monatliches Stundenlimit (optional)",
     "recipientOptional": "Empfänger (optional)",
     "legalName": "Rechtlicher Name",
     "addressLine1": "Adresszeile 1",
@@ -452,6 +454,7 @@
     "fixInvoiceSender": "Rechnungsabsender einrichten",
     "previewInvoice": "Rechnungvorschau",
     "openFromInvoices": "Monat abschließen",
-    "filterByPeriod": "Zeitraum filtern"
+    "filterByPeriod": "Zeitraum filtern",
+    "overCap": "Über Limit um {{over}} h ({{tracked}} / {{cap}} h)"
   }
 }

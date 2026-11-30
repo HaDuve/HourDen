@@ -13,10 +13,17 @@ import {
 } from "./invoice-blocker-link.js";
 import { isQuietInvoiceConflictMessage } from "./invoice-preview-quiet.js";
 
+export type OverCapWarning = {
+  overCapByHours: number;
+  trackedHours: number;
+  monthlyHourCap: number;
+};
+
 type InvoicePreviewPaneProps = {
   previewing: boolean;
   previewUrl: string | null;
   previewAlert: InvoiceAlert | null;
+  overCapWarning?: OverCapWarning | null;
   previewIframeSrc: (blobUrl: string) => string;
   buttonClass: string;
   onDownload: () => void;
@@ -75,6 +82,7 @@ export function InvoicePreviewPane({
   previewing,
   previewUrl,
   previewAlert,
+  overCapWarning = null,
   previewIframeSrc,
   buttonClass,
   onDownload,
@@ -91,6 +99,16 @@ export function InvoicePreviewPane({
       aria-label={t("invoices.invoicePreview")}
       className="mb-8 space-y-3"
     >
+      {overCapWarning ? (
+        <p className={infoPanelClass} role="status">
+          {t("invoices.overCapWarning", {
+            over: overCapWarning.overCapByHours,
+            tracked: overCapWarning.trackedHours,
+            cap: overCapWarning.monthlyHourCap,
+          })}
+        </p>
+      ) : null}
+
       {previewAlert ? (
         <InvoicePreviewQuietMessage alert={previewAlert} onRetry={onRetry} />
       ) : null}

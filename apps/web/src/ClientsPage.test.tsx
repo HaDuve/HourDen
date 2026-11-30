@@ -211,6 +211,75 @@ describe("ClientsPage", () => {
     );
   });
 
+  it("saves a Monthly Hour Cap on create", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ clients: [] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          id: "c0000000-0000-4000-8000-000000000099",
+          name: "Bandao",
+          defaultRate: 60,
+          monthlyHourCap: 40.5,
+          legalName: null,
+          addressLine1: null,
+          addressLine2: null,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          clients: [
+            {
+              id: "c0000000-0000-4000-8000-000000000099",
+              name: "Bandao",
+              defaultRate: 60,
+              monthlyHourCap: 40.5,
+              legalName: null,
+              addressLine1: null,
+              addressLine2: null,
+            },
+          ],
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderClientsPage();
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: /new client/i }),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /new client/i }));
+    fireEvent.change(screen.getByLabelText(/^name$/i), {
+      target: { value: "Bandao" },
+    });
+    fireEvent.change(screen.getByLabelText(/default rate/i), {
+      target: { value: "60" },
+    });
+    fireEvent.change(screen.getByLabelText(/monthly hour cap/i), {
+      target: { value: "40.5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Bandao")).toBeInTheDocument();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/clients",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.stringContaining('"monthlyHourCap":40.5'),
+      }),
+    );
+  });
+
   it("edits a Client through the form", async () => {
     const client = {
       id: "c0000000-0000-4000-8000-000000000001",

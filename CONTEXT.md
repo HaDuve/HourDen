@@ -27,8 +27,11 @@ _Avoid_: Locale (as the user-facing term), i18n
 
 ## Time tracking
 
-**Client** — a billable organization or person you work for and invoice. Carries a default hourly **Billable Rate**, an **Invoice Prefix** (saved on first issue), and an optional **Billing Cycle**. Maps to Clockify's "Client" column and to invoice **Recipients** where they overlap (e.g. BANDAO, HANNAH). Delete is blocked while Projects still reference the Client (ADR-0005).
+**Client** — a billable organization or person you work for and invoice. Carries a default hourly **Billable Rate**, an **Invoice Prefix** (saved on first issue), an optional **Billing Cycle**, and an optional **Monthly Hour Cap**. Maps to Clockify's "Client" column and to invoice **Recipients** where they overlap (e.g. BANDAO, HANNAH). Delete is blocked while Projects still reference the Client (ADR-0005).
 _Avoid_: Customer (Portfolio glossary uses this for prospects), SME Client, Recipient (invoice-side name — see Billing)
+
+**Monthly Hour Cap** — optional positive hours limit per **Billing Period** on a **Client** (decimals allowed; null = no cap). Tracked hours count all billable stopped **Time Entries** in that Client's period, including those still missing a **Description**; non-billable and the **Running Timer** are excluded. When tracked hours exceed the cap, **Close the Month** shows an over-cap line on that Client row and **Preview** shows a warning banner with over-by / tracked / cap hours. Display-only — does not block Issue.
+_Avoid_: hour budget (unqualified), soft cap (when you mean this field)
 
 **Billable Rate** — default hourly rate in EUR on a **Client**; used to compute a Time Entry's amount (duration × rate).
 _Avoid_: hourly rate (unqualified — always tie to Client)
