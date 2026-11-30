@@ -196,7 +196,7 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
     });
   });
 
-  it("prevents a second Invoice for the same Client and billing month", async () => {
+  it("allows two non-overlapping Invoices for one Client ending in the same calendar month", async () => {
     const bandao = await createClient(getWorkspace().app, {
       name: "Bandao",
       legalName: "BANDAO Guidance GmbH",
@@ -246,10 +246,260 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
     });
 
     expect(first.status).toBe(201);
-    expect(second.status).toBe(409);
-    expect(await second.json()).toEqual({
-      error: "Invoice already exists for this Client and billing month",
+    expect(second.status).toBe(201);
+  });
+
+  it("rejects Preview and Issue when Billing Period overlaps a non-voided Invoice", async () => {
+    const bandao = await createClient(getWorkspace().app, {
+      name: "Bandao",
+      legalName: "BANDAO Guidance GmbH",
+      addressLine1: "Schloßbergstraße 1",
+      addressLine2: "82319 Starnberg",
     });
+    const ondojo = await createProject(getWorkspace().app, bandao.id, "Ondojo");
+
+    await getWorkspace().app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: ondojo.id,
+        description: "Early window",
+        startedAt: "2026-10-28T10:00:00.000Z",
+        endedAt: "2026-10-28T11:00:00.000Z",
+      }),
+    });
+    await getWorkspace().app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: ondojo.id,
+        description: "Overlap window",
+        startedAt: "2026-11-10T10:00:00.000Z",
+        endedAt: "2026-11-10T11:00:00.000Z",
+      }),
+    });
+
+    const first = await getWorkspace().app.request("/api/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: bandao.id,
+        from: "2026-10-25",
+        to: "2026-11-21",
+      }),
+    });
+    expect(first.status).toBe(201);
+
+    const firstNumber = (
+      await getWorkspace().pool.query<{ invoice_number: string }>(
+        `
+          SELECT invoice_number
+          FROM invoices
+          WHERE workspace_id = $1
+          ORDER BY created_at DESC
+          LIMIT 1
+        `,
+        [DEFAULT_WORKSPACE_ID],
+      )
+    ).rows[0]!.invoice_number;
+
+    const preview = await getWorkspace().app.request("/api/invoices/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: bandao.id,
+        from: "2026-11-10",
+        to: "2026-12-07",
+      }),
+    });
+    expect(preview.status).toBe(409);
+    expect(await preview.json()).toEqual({
+      error: `Billing Period overlaps Invoice ${firstNumber} (2026-10-25 – 2026-11-21)`,
+    });
+
+    const issue = await getWorkspace().app.request("/api/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: bandao.id,
+        from: "2026-11-10",
+        to: "2026-12-07",
+      }),
+    });
+    expect(issue.status).toBe(409);
+    expect(await issue.json()).toEqual({
+      error: `Billing Period overlaps Invoice ${firstNumber} (2026-10-25 – 2026-11-21)`,
+    });
+  });
+
+  it("allows contiguous Billing Periods that share no days", async () => {
+    const bandao = await createClient(getWorkspace().app, {
+      name: "Bandao",
+      legalName: "BANDAO Guidance GmbH",
+      addressLine1: "Schloßbergstraße 1",
+      addressLine2: "82319 Starnberg",
+    });
+    const ondojo = await createProject(getWorkspace().app, bandao.id, "Ondojo");
+
+    await getWorkspace().app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: ondojo.id,
+        description: "First cycle",
+        startedAt: "2026-10-28T10:00:00.000Z",
+        endedAt: "2026-10-28T11:00:00.000Z",
+      }),
+    });
+    await getWorkspace().app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: ondojo.id,
+        description: "Second cycle",
+        startedAt: "2026-11-25T10:00:00.000Z",
+        endedAt: "2026-11-25T11:00:00.000Z",
+      }),
+    });
+
+    const first = await getWorkspace().app.request("/api/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: bandao.id,
+        from: "2026-10-25",
+        to: "2026-11-21",
+      }),
+    });
+    const second = await getWorkspace().app.request("/api/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: bandao.id,
+        from: "2026-11-22",
+        to: "2026-12-19",
+      }),
+    });
+
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+  });
+
+  it("rejects editing an issued Invoice Billing Period that overlaps another", async () => {
+    const bandao = await createClient(getWorkspace().app, {
+      name: "Bandao",
+      legalName: "BANDAO Guidance GmbH",
+      addressLine1: "Schloßbergstraße 1",
+      addressLine2: "82319 Starnberg",
+    });
+    const ondojo = await createProject(getWorkspace().app, bandao.id, "Ondojo");
+
+    await getWorkspace().app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: ondojo.id,
+        description: "Period A",
+        startedAt: "2026-06-05T10:00:00.000Z",
+        endedAt: "2026-06-05T11:00:00.000Z",
+      }),
+    });
+    await getWorkspace().app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: ondojo.id,
+        description: "Period B",
+        startedAt: "2026-06-25T10:00:00.000Z",
+        endedAt: "2026-06-25T11:00:00.000Z",
+      }),
+    });
+
+    expect(
+      (
+        await getWorkspace().app.request("/api/invoices", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            clientId: bandao.id,
+            from: "2026-06-01",
+            to: "2026-06-15",
+          }),
+        })
+      ).status,
+    ).toBe(201);
+
+    expect(
+      (
+        await getWorkspace().app.request("/api/invoices", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            clientId: bandao.id,
+            from: "2026-06-16",
+            to: "2026-06-30",
+          }),
+        })
+      ).status,
+    ).toBe(201);
+
+    const secondId = (
+      await getWorkspace().pool.query<{ id: string; invoice_number: string }>(
+        `
+          SELECT id, invoice_number
+          FROM invoices
+          WHERE workspace_id = $1
+          ORDER BY created_at DESC
+          LIMIT 1
+        `,
+        [DEFAULT_WORKSPACE_ID],
+      )
+    ).rows[0]!;
+
+    const firstNumber = (
+      await getWorkspace().pool.query<{ invoice_number: string }>(
+        `
+          SELECT invoice_number
+          FROM invoices
+          WHERE workspace_id = $1
+            AND id <> $2
+          ORDER BY created_at ASC
+          LIMIT 1
+        `,
+        [DEFAULT_WORKSPACE_ID, secondId.id],
+      )
+    ).rows[0]!.invoice_number;
+
+    const patched = await getWorkspace().app.request(
+      `/api/invoices/${secondId.id}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId: bandao.id,
+          from: "2026-06-10",
+          to: "2026-06-30",
+        }),
+      },
+    );
+    expect(patched.status).toBe(409);
+    expect(await patched.json()).toEqual({
+      error: `Billing Period overlaps Invoice ${firstNumber} (2026-06-01 – 2026-06-15)`,
+    });
+
+    const selfEdit = await getWorkspace().app.request(
+      `/api/invoices/${secondId.id}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId: bandao.id,
+          from: "2026-06-16",
+          to: "2026-06-30",
+        }),
+      },
+    );
+    expect(selfEdit.status).toBe(200);
   });
 
   it("links covered Time Entries on Issue; locks them only after Sent", async () => {

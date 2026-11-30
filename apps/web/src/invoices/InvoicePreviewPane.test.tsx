@@ -73,7 +73,7 @@ describe("InvoicePreviewPane", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("shows a quiet billing-month conflict without an alert role", () => {
+  it("shows a quiet overlapping Billing Period conflict without an alert role", () => {
     render(
       <MemoryRouter>
         <InvoicePreviewPane
@@ -82,7 +82,7 @@ describe("InvoicePreviewPane", () => {
           previewAlert={{
             kind: "plain",
             message:
-              "Invoice already exists for this Client and billing month",
+              "Billing Period overlaps Invoice BAN2026001 (2026-10-25 – 2026-11-21)",
           }}
           previewIframeSrc={(url) => url}
           buttonClass="btn"
@@ -93,7 +93,7 @@ describe("InvoicePreviewPane", () => {
     );
 
     expect(
-      screen.getByText(/already exists for this client and billing month/i),
+      screen.getByText(/billing period overlaps invoice ban2026001/i),
     ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });

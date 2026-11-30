@@ -98,7 +98,7 @@ export type CreateInvoiceResult =
   | InvoiceRow
   | "duplicate_period"
   | "duplicate_number"
-  | "duplicate_month"
+  | "overlapping_period"
   | "invalid_prefix";
 
 function durationMinutes(startedAt: Date, endedAt: Date): number {
@@ -524,26 +524,27 @@ export async function listInvoicesForBillingMonth(
   }));
 }
 
-export async function findInvoiceForBillingMonth(
+/** Non-voided Invoice whose Billing Period shares any day with [from, to] (inclusive). */
+export async function findInvoiceOverlappingPeriod(
   pool: Pool,
   clientId: string,
-  periodEnd: string,
+  from: string,
+  to: string,
   options?: { excludeInvoiceId?: string },
 ): Promise<InvoiceRow | null> {
-  const { year, month } = billingMonthKey(periodEnd);
   if (options?.excludeInvoiceId) {
     const result = await pool.query<InvoiceRow>(
       `
         SELECT id, invoice_number, period_start::text, period_end::text
         FROM invoices
         WHERE client_id = $1
-          AND EXTRACT(YEAR FROM period_end) = $2
-          AND EXTRACT(MONTH FROM period_end) = $3
+          AND period_start <= $3::date
+          AND period_end >= $2::date
           AND status <> 'voided'
           AND id <> $4::uuid
         LIMIT 1
       `,
-      [clientId, year, month, options.excludeInvoiceId],
+      [clientId, from, to, options.excludeInvoiceId],
     );
     return result.rows[0] ?? null;
   }
@@ -553,12 +554,12 @@ export async function findInvoiceForBillingMonth(
       SELECT id, invoice_number, period_start::text, period_end::text
       FROM invoices
       WHERE client_id = $1
-        AND EXTRACT(YEAR FROM period_end) = $2
-        AND EXTRACT(MONTH FROM period_end) = $3
+        AND period_start <= $3::date
+        AND period_end >= $2::date
         AND status <> 'voided'
       LIMIT 1
     `,
-    [clientId, year, month],
+    [clientId, from, to],
   );
 
   return result.rows[0] ?? null;
