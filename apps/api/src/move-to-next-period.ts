@@ -11,12 +11,14 @@ import type { Pool } from "pg";
 import { listClients } from "./db/clients.js";
 import { listInvoicesForMovePlanning } from "./db/invoices.js";
 import {
-  applyBatchMoveToNextPeriod,
+  applyBatchMoveWithClient,
   isApplyMoveAbort,
   listEntriesForMove,
+  withEntryBatchTxn,
   type AppliedMoveSnapshot,
   type MoveEntryPlanRow,
 } from "./db/time-entry-moves.js";
+import { splitTimeEntryWithClient } from "./db/time-entries.js";
 import { getWorkspaceCalendarTimezone } from "./db/workspaces.js";
 
 export type PlannedEntryMove = {
@@ -171,8 +173,26 @@ export async function buildMoveToNextPeriodPlan(
   return { ok: true, plans };
 }
 
+export type PlannedSplitInput = {
+  entryId: string;
+  splitAt: string;
+};
+
+export type MoveSplitInfo = {
+  stayId: string;
+  moveId: string;
+  description: string | null;
+  splitAt: string;
+  stayEntry: TimeEntry;
+};
+
 export type MoveExecuteResult =
-  | { ok: true; moves: AppliedMoveSnapshot[]; plans: PlannedEntryMove[] }
+  | {
+      ok: true;
+      moves: AppliedMoveSnapshot[];
+      plans: PlannedEntryMove[];
+      split: MoveSplitInfo | null;
+    }
   | {
       ok: false;
       error:
@@ -181,55 +201,159 @@ export type MoveExecuteResult =
         | "running"
         | "invoiced"
         | "invalid_ended_at"
+        | "invalid_split_at"
         | "target_period_invoiced";
       entryId?: string;
     };
 
+type MoveExecuteFailure = Extract<MoveExecuteResult, { ok: false }>;
+
+class MoveExecuteAbort extends Error {
+  readonly failure: MoveExecuteFailure;
+  constructor(failure: MoveExecuteFailure) {
+    super(failure.error);
+    this.failure = failure;
+  }
+}
+
+/**
+ * Split (optional) + batch move in one DB transaction. Any failure rolls back both.
+ */
 export async function executeMoveToNextPeriod(
   pool: Pool,
   workspaceId: string,
   entryIds: string[],
+  plannedSplit?: PlannedSplitInput | null,
 ): Promise<MoveExecuteResult> {
-  const plan = await buildMoveToNextPeriodPlan(pool, workspaceId, entryIds);
-  if (!plan.ok) {
-    return { ok: false, error: plan.error, entryId: plan.entryId };
+  if (entryIds.length === 0) {
+    return { ok: false, error: "empty" };
+  }
+  if (plannedSplit && !entryIds.includes(plannedSplit.entryId)) {
+    return { ok: false, error: "not_found", entryId: plannedSplit.entryId };
   }
 
-  // Fresh invoice snapshot for plan→apply TOCTOU (target period invoiced after preview).
-  const invoices = await listInvoicesForMovePlanning(pool, workspaceId);
+  const [clients, invoices, timeZone] = await Promise.all([
+    listClients(pool, workspaceId),
+    listInvoicesForMovePlanning(pool, workspaceId),
+    getWorkspaceCalendarTimezone(pool, workspaceId),
+  ]);
+  const cyclesByClientId = new Map(
+    clients.map((client) => [client.id, client.billingCycle] as const),
+  );
 
   try {
-    const applied = await applyBatchMoveToNextPeriod(
-      pool,
-      workspaceId,
-      plan.plans.map((item) => ({
-        id: item.id,
-        startedAt: item.toStartedAt,
-        endedAt: item.toEndedAt,
-        originalStartedAt: item.originalStartedAt,
-        targetPeriod: item.targetPeriod,
-        clientId: item.clientId,
-      })),
-      {
-        isTargetPeriodInvoiced: (clientId, targetPeriod) => {
-          if (!clientId) return false;
-          return invoices.some(
-            (invoice) =>
-              invoice.clientId === clientId &&
-              invoice.status !== "voided" &&
-              periodsOverlap(
-                targetPeriod.from,
-                targetPeriod.to,
-                invoice.periodStart,
-                invoice.periodEnd,
-              ),
-          );
-        },
-      },
-    );
+    return await withEntryBatchTxn(pool, async (client) => {
+      let moveIds = [...entryIds];
+      let splitInfo: MoveSplitInfo | null = null;
 
-    return { ok: true, moves: applied, plans: plan.plans };
+      if (plannedSplit) {
+        const splitResult = await splitTimeEntryWithClient(
+          client,
+          pool,
+          workspaceId,
+          plannedSplit.entryId,
+          plannedSplit.splitAt,
+        );
+        if (typeof splitResult === "string") {
+          throw new MoveExecuteAbort({
+            ok: false,
+            error: splitResult,
+            entryId: plannedSplit.entryId,
+          });
+        }
+        splitInfo = {
+          stayId: splitResult.first.id,
+          moveId: splitResult.second.id,
+          description: splitResult.first.description,
+          splitAt: plannedSplit.splitAt,
+          stayEntry: splitResult.first,
+        };
+        moveIds = moveIds.map((id) =>
+          id === plannedSplit.entryId ? splitResult.second.id : id,
+        );
+      }
+
+      const uniqueIds = [...new Set(moveIds)];
+      const entries = await listEntriesForMove(client, workspaceId, uniqueIds);
+      if (entries.length !== uniqueIds.length) {
+        const found = new Set(entries.map((entry) => entry.id));
+        const missing = uniqueIds.find((id) => !found.has(id));
+        throw new MoveExecuteAbort({
+          ok: false,
+          error: "not_found",
+          entryId: missing,
+        });
+      }
+      for (const entry of entries) {
+        if (entry.isRunning) {
+          throw new MoveExecuteAbort({
+            ok: false,
+            error: "running",
+            entryId: entry.id,
+          });
+        }
+        if (entry.invoiced) {
+          throw new MoveExecuteAbort({
+            ok: false,
+            error: "invoiced",
+            entryId: entry.id,
+          });
+        }
+      }
+
+      const plans: PlannedEntryMove[] = [];
+      for (const entry of entries) {
+        const planned = planOneEntry(
+          entry,
+          timeZone,
+          cyclesByClientId,
+          invoices,
+        );
+        if ("error" in planned) {
+          throw new MoveExecuteAbort({
+            ok: false,
+            error: planned.error,
+            entryId: entry.id,
+          });
+        }
+        plans.push(planned);
+      }
+
+      const applied = await applyBatchMoveWithClient(
+        client,
+        workspaceId,
+        plans.map((item) => ({
+          id: item.id,
+          startedAt: item.toStartedAt,
+          endedAt: item.toEndedAt,
+          originalStartedAt: item.originalStartedAt,
+          targetPeriod: item.targetPeriod,
+          clientId: item.clientId,
+        })),
+        {
+          isTargetPeriodInvoiced: (clientId, targetPeriod) => {
+            if (!clientId) return false;
+            return invoices.some(
+              (invoice) =>
+                invoice.clientId === clientId &&
+                invoice.status !== "voided" &&
+                periodsOverlap(
+                  targetPeriod.from,
+                  targetPeriod.to,
+                  invoice.periodStart,
+                  invoice.periodEnd,
+                ),
+            );
+          },
+        },
+      );
+
+      return { ok: true as const, moves: applied, plans, split: splitInfo };
+    });
   } catch (error) {
+    if (error instanceof MoveExecuteAbort) {
+      return error.failure;
+    }
     if (isApplyMoveAbort(error)) {
       if (error.code === "target_period_invoiced") {
         return { ok: false, error: "target_period_invoiced" };

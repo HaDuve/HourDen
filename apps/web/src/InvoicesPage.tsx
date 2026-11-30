@@ -254,6 +254,9 @@ export default function InvoicesPage() {
     overCapByHours: number;
     trackedHours: number;
     monthlyHourCap: number;
+    clientId: string;
+    from: string;
+    to: string;
   } | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [issuing, setIssuing] = useState(false);
@@ -622,6 +625,9 @@ export default function InvoicesPage() {
           overCapByHours: number;
           trackedHours: number;
           monthlyHourCap: number;
+          clientId: string;
+          from: string;
+          to: string;
         } | null = null;
         if (overCapRaw) {
           try {
@@ -639,6 +645,9 @@ export default function InvoicesPage() {
                 overCapByHours: parsed.overCapByHours,
                 trackedHours: parsed.trackedHours,
                 monthlyHourCap: parsed.monthlyHourCap,
+                clientId,
+                from,
+                to,
               };
             }
           } catch {

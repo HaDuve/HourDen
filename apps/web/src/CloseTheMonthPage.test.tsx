@@ -118,6 +118,12 @@ describe("CloseTheMonthPage", () => {
     expect(
       await screen.findByText(/Over cap by 6\.5 h \(46\.5 \/ 40 h\)/i),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Select overflow/i }),
+    ).toHaveAttribute(
+      "href",
+      `/tracker?overflowClientId=${bandaoId}&overflowFrom=2026-10-01&overflowTo=2026-10-31&overCapByHours=6.5`,
+    );
   });
 
   it("hides over-cap warning when under cap or uncapped", async () => {

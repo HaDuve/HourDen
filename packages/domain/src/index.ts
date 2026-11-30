@@ -169,6 +169,14 @@ export {
   type MonthlyHourCapStatus,
 } from "./monthly-hour-cap.js";
 export {
+  canRemergeSplitHalves,
+  suggestOverflowSelection,
+  type OverflowEntryCandidate,
+  type OverflowSelection,
+  type PlannedOverflowSplit,
+  type RemergeHalf,
+} from "./select-overflow.js";
+export {
   parseQuickLog,
   type QuickLogMissing,
   type QuickLogNavigateDestination,

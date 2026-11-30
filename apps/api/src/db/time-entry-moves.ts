@@ -27,12 +27,12 @@ export type MoveEntryPlanRow = {
 };
 
 export async function listEntriesForMove(
-  pool: Pool,
+  db: Pool | PoolClient,
   workspaceId: string,
   entryIds: string[],
 ): Promise<MoveEntryPlanRow[]> {
   if (entryIds.length === 0) return [];
-  const result = await pool.query<{
+  const result = await db.query<{
     id: string;
     project_id: string | null;
     client_id: string | null;
@@ -152,7 +152,7 @@ function toLockedEntry(row: TimeEntryRow): LockedEntry {
   };
 }
 
-async function withEntryBatchTxn<T>(
+export async function withEntryBatchTxn<T>(
   pool: Pool,
   work: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
@@ -188,63 +188,77 @@ class BatchAbort<E extends string> extends Error {
 
 export type ApplyMoveFailure = "move_validation_failed" | "target_period_invoiced";
 
+export type BatchMoveItem = {
+  id: string;
+  startedAt: string;
+  endedAt: string;
+  originalStartedAt: string;
+  targetPeriod: { from: string; to: string };
+  clientId: string | null;
+};
+
+export type ApplyBatchMoveOptions = {
+  /** Re-check that each target period is still free of non-voided invoices (plan→apply TOCTOU). */
+  isTargetPeriodInvoiced?: (
+    clientId: string | null,
+    targetPeriod: { from: string; to: string },
+  ) => boolean;
+};
+
+/** Apply date remaps inside an existing transaction (caller owns BEGIN/COMMIT). */
+export async function applyBatchMoveWithClient(
+  client: PoolClient,
+  workspaceId: string,
+  moves: BatchMoveItem[],
+  options?: ApplyBatchMoveOptions,
+): Promise<AppliedMoveSnapshot[]> {
+  const locked: LockedEntry[] = [];
+  for (const move of moves) {
+    const row = await lockEntry(client, workspaceId, move.id);
+    if (!row || stoppedUnlocked(row) !== null) {
+      throw new BatchAbort("move_validation_failed");
+    }
+    locked.push(toLockedEntry(row));
+  }
+
+  if (options?.isTargetPeriodInvoiced) {
+    for (const move of moves) {
+      if (options.isTargetPeriodInvoiced(move.clientId, move.targetPeriod)) {
+        throw new BatchAbort("target_period_invoiced");
+      }
+    }
+  }
+
+  const applied: AppliedMoveSnapshot[] = [];
+  for (let i = 0; i < moves.length; i++) {
+    const move = moves[i]!;
+    const snap = locked[i]!;
+    const entry = await remapLockedEntryDates(client, workspaceId, move.id, {
+      startedAt: new Date(move.startedAt),
+      endedAt: new Date(move.endedAt),
+      originalStartedAt: new Date(move.originalStartedAt),
+    });
+    applied.push({
+      id: move.id,
+      previousStartedAt: snap.previousStartedAt,
+      previousEndedAt: snap.previousEndedAt,
+      previousOriginalStartedAt: snap.previousOriginalStartedAt,
+      entry,
+    });
+  }
+  return applied;
+}
+
 export async function applyBatchMoveToNextPeriod(
   pool: Pool,
   workspaceId: string,
-  moves: Array<{
-    id: string;
-    startedAt: string;
-    endedAt: string;
-    originalStartedAt: string;
-    targetPeriod: { from: string; to: string };
-    clientId: string | null;
-  }>,
-  options?: {
-    /** Re-check that each target period is still free of non-voided invoices (plan→apply TOCTOU). */
-    isTargetPeriodInvoiced?: (
-      clientId: string | null,
-      targetPeriod: { from: string; to: string },
-    ) => boolean;
-  },
+  moves: BatchMoveItem[],
+  options?: ApplyBatchMoveOptions,
 ): Promise<AppliedMoveSnapshot[]> {
   try {
-    return await withEntryBatchTxn(pool, async (client) => {
-      const locked: LockedEntry[] = [];
-      for (const move of moves) {
-        const row = await lockEntry(client, workspaceId, move.id);
-        if (!row || stoppedUnlocked(row) !== null) {
-          throw new BatchAbort("move_validation_failed");
-        }
-        locked.push(toLockedEntry(row));
-      }
-
-      if (options?.isTargetPeriodInvoiced) {
-        for (const move of moves) {
-          if (options.isTargetPeriodInvoiced(move.clientId, move.targetPeriod)) {
-            throw new BatchAbort("target_period_invoiced");
-          }
-        }
-      }
-
-      const applied: AppliedMoveSnapshot[] = [];
-      for (let i = 0; i < moves.length; i++) {
-        const move = moves[i]!;
-        const snap = locked[i]!;
-        const entry = await remapLockedEntryDates(client, workspaceId, move.id, {
-          startedAt: new Date(move.startedAt),
-          endedAt: new Date(move.endedAt),
-          originalStartedAt: new Date(move.originalStartedAt),
-        });
-        applied.push({
-          id: move.id,
-          previousStartedAt: snap.previousStartedAt,
-          previousEndedAt: snap.previousEndedAt,
-          previousOriginalStartedAt: snap.previousOriginalStartedAt,
-          entry,
-        });
-      }
-      return applied;
-    });
+    return await withEntryBatchTxn(pool, async (client) =>
+      applyBatchMoveWithClient(client, workspaceId, moves, options),
+    );
   } catch (error) {
     if (error instanceof BatchAbort) {
       throw error;

@@ -6,6 +6,7 @@ import {
   mutedOutlineButtonClass,
   primaryButtonClass,
 } from "../layout/ui-classes.js";
+import { localDateValue } from "./localDatetimeValue.js";
 
 export type PlannedMoveRow = {
   id: string;
@@ -16,22 +17,36 @@ export type PlannedMoveRow = {
   skippedInvoices: SkippedInvoice[];
 };
 
+export type PlannedSplitDialogRow = {
+  entryId: string;
+  splitAt: string;
+  moveHours: number;
+  description: string | null;
+  startedAt: string;
+  endedAt: string;
+  moveTargetStartedAt?: string | null;
+};
+
 type MoveToNextPeriodDialogProps = {
   moves: PlannedMoveRow[];
+  plannedSplit?: PlannedSplitDialogRow | null;
   saving: boolean;
   formatDateTime: (iso: string) => string;
   formatPeriod: (period: { from: string; to: string }) => string;
   formatSkippedSummary: (skipped: SkippedInvoice[]) => string | null;
+  formatIsoDate: (isoDate: string) => string;
   onConfirm: () => void;
   onCancel: () => void;
 };
 
 export function MoveToNextPeriodDialog({
   moves,
+  plannedSplit = null,
   saving,
   formatDateTime,
   formatPeriod,
   formatSkippedSummary,
+  formatIsoDate,
   onConfirm,
   onCancel,
 }: MoveToNextPeriodDialogProps) {
@@ -72,6 +87,32 @@ export function MoveToNextPeriodDialog({
             </li>
           );
         })}
+        {plannedSplit && plannedSplit.startedAt && plannedSplit.endedAt ? (
+          <li
+            key={`split-${plannedSplit.entryId}`}
+            className="border-b border-divider pb-3 last:border-0"
+          >
+            <p className="font-medium text-content">
+              {t("tracker.moveSplitDetail", {
+                description:
+                  plannedSplit.description?.trim() || t("tracker.noDescription"),
+                splitAt: formatDateTime(plannedSplit.splitAt),
+                stayRange: `${formatDateTime(plannedSplit.startedAt)}–${formatDateTime(plannedSplit.splitAt)}`,
+                stayDate: formatIsoDate(
+                  localDateValue(new Date(plannedSplit.startedAt)),
+                ),
+                moveRange: `${formatDateTime(plannedSplit.splitAt)}–${formatDateTime(plannedSplit.endedAt)}`,
+                moveDate: formatIsoDate(
+                  localDateValue(
+                    new Date(
+                      plannedSplit.moveTargetStartedAt ?? plannedSplit.endedAt,
+                    ),
+                  ),
+                ),
+              })}
+            </p>
+          </li>
+        ) : null}
       </ul>
 
       <div className="mt-6 flex justify-end gap-2">

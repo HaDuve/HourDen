@@ -23,6 +23,7 @@ describe("MoveToNextPeriodDialog", () => {
         formatDateTime={(iso) => iso.slice(0, 10)}
         formatPeriod={(period) => `${period.from}–${period.to}`}
         formatSkippedSummary={() => null}
+        formatIsoDate={(iso) => iso}
         onConfirm={onConfirm}
         onCancel={onCancel}
       />,
@@ -32,5 +33,32 @@ describe("MoveToNextPeriodDialog", () => {
     expect(screen.getByText(/2026-10-15 → 2026-11-15/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Move$/i }));
     expect(onConfirm).toHaveBeenCalled();
+  });
+
+  it("lists an explicit planned split line for the overflow boundary entry", () => {
+    render(
+      <MoveToNextPeriodDialog
+        moves={[]}
+        plannedSplit={{
+          entryId: "design",
+          splitAt: "2026-11-26T15:30:00.000Z",
+          moveHours: 1.5,
+          description: "Design review",
+          startedAt: "2026-11-26T13:00:00.000Z",
+          endedAt: "2026-11-26T17:00:00.000Z",
+        }}
+        saving={false}
+        formatDateTime={(iso) => iso.slice(11, 16)}
+        formatPeriod={(period) => `${period.from}–${period.to}`}
+        formatSkippedSummary={() => null}
+        formatIsoDate={(iso) => iso}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    expect(
+      screen.getByText(/Design review: split at 15:30/i),
+    ).toBeInTheDocument();
   });
 });
