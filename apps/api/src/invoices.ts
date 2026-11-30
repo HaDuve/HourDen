@@ -10,6 +10,7 @@ import {
   isValidPrefixedInvoiceNumber,
   isValidAnyInvoiceNumber,
   normalizeInvoicePrefix,
+  suggestBillingPeriod,
   summarizeMonthReadiness,
 } from "@hourden/domain";
 import { Hono } from "hono";
@@ -22,7 +23,7 @@ import {
   getInvoiceNumberingPreview,
   invoiceNumberExistsInWorkspace,
   listInvoiceableEntriesForClient,
-  listInvoicesForBillingMonth,
+  listInvoicesForMonthReadiness,
   listIssuedInvoiceDetails,
   listIssuedInvoices,
   hasStoppedEntriesWithoutProjectInPeriod,
@@ -107,6 +108,15 @@ function parseDateRange(
     return "invalid";
   }
   return { from, to };
+}
+
+/** Explicit override when both present; null when both absent (per-Client periods). */
+function parseOptionalDateRange(
+  from: string | undefined,
+  to: string | undefined,
+): { from: string; to: string } | null | "invalid" {
+  if (!from && !to) return null;
+  return parseDateRange(from, to);
 }
 
 function addDays(isoDate: string, days: number): string {
@@ -552,12 +562,12 @@ export function createInvoicesRouter(pool: Pool) {
   });
 
   router.get("/month-readiness", async (c) => {
-    const range = parseDateRange(c.req.query("from"), c.req.query("to"));
+    const range = parseOptionalDateRange(c.req.query("from"), c.req.query("to"));
     if (range === "invalid") {
       return c.json(
         {
           error:
-            "from and to query parameters are required (YYYY-MM-DD), with from <= to",
+            "from and to must both be omitted or both be YYYY-MM-DD with from <= to",
         },
         400,
       );
@@ -565,34 +575,68 @@ export function createInvoicesRouter(pool: Pool) {
 
     const workspaceId = getCurrentWorkspaceId();
     const timeZone = await getWorkspaceCalendarTimezone(pool, workspaceId);
-    const monthKey = range.to.slice(0, 7);
-    const [entries, clients, invoices, senderStatus] = await Promise.all([
-      listMonthReadinessEntriesForRange(
-        pool,
-        workspaceId,
-        range.from,
-        range.to,
-        timeZone,
-      ),
+    const [clients, invoices, senderStatus] = await Promise.all([
       listClients(pool, workspaceId),
-      listInvoicesForBillingMonth(pool, workspaceId, range.to),
+      listInvoicesForMonthReadiness(pool, workspaceId),
       getWorkspaceInvoiceSenderStatus(pool, workspaceId),
     ]);
+
+    const readinessClients = clients.map((client) => {
+      const period =
+        range ??
+        suggestBillingPeriod(
+          client.billingCycle,
+          invoices
+            .filter((invoice) => invoice.clientId === client.id)
+            .map((invoice) => ({
+              periodStart: invoice.periodStart,
+              periodEnd: invoice.periodEnd,
+              status: invoice.status,
+            })),
+        );
+      return {
+        id: client.id,
+        name: client.name,
+        hasRecipient: Boolean(
+          client.legalName && client.addressLine1 && client.addressLine2,
+        ),
+        from: period.from,
+        to: period.to,
+      };
+    });
+
+    const entryFrom =
+      range?.from ??
+      readinessClients.reduce(
+        (min, client) => (client.from < min ? client.from : min),
+        readinessClients[0]?.from ?? "9999-12-31",
+      );
+    const entryTo =
+      range?.to ??
+      readinessClients.reduce(
+        (max, client) => (client.to > max ? client.to : max),
+        readinessClients[0]?.to ?? "0001-01-01",
+      );
+
+    const entries =
+      readinessClients.length === 0
+        ? []
+        : await listMonthReadinessEntriesForRange(
+            pool,
+            workspaceId,
+            entryFrom,
+            entryTo,
+            timeZone,
+          );
 
     const summary = summarizeMonthReadiness(
       {
         entries,
-        clients: clients.map((client) => ({
-          id: client.id,
-          name: client.name,
-          hasRecipient: Boolean(
-            client.legalName && client.addressLine1 && client.addressLine2,
-          ),
-        })),
+        clients: readinessClients,
         invoices,
         invoiceSenderConfigured: senderStatus.configured,
       },
-      { monthKey, timeZone, from: range.from, to: range.to },
+      { timeZone },
     );
 
     return c.json(summary);

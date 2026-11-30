@@ -766,15 +766,88 @@ describeWithAuthenticatedWorkspace("Time Entry API", (getWorkspace) => {
     const res = await app.request("/api/time-entries/unbilled-this-month");
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      from: string;
-      to: string;
       totalAmount: number;
       incompleteCount: number;
     };
 
-    expect(body.from).toBe(`${today.slice(0, 7)}-01`);
-    expect(body.to.startsWith(today.slice(0, 7))).toBe(true);
     expect(body.totalAmount).toBe(complete.amount);
     expect(body.incompleteCount).toBe(1);
+  });
+
+  it("sums unbilled amounts across each Client's own Billing Period", async () => {
+    const { app } = getWorkspace();
+    const sliding = await createClient(app, "Sliding Unbilled", 85);
+    await app.request(`/api/clients/${sliding.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        legalName: "Sliding GmbH",
+        addressLine1: "Main 1",
+        addressLine2: "80000 Munich",
+      }),
+    });
+    const calendar = await createClient(app, "Calendar Unbilled", 100);
+    const slidingProject = await createProject(app, sliding.id, "Slide");
+    const calendarProject = await createProject(app, calendar.id, "Cal");
+
+    await app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: slidingProject.id,
+        description: "Prior",
+        startedAt: "2026-10-01T10:00:00.000Z",
+        endedAt: "2026-10-01T11:00:00.000Z",
+      }),
+    });
+    const prior = await app.request("/api/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: sliding.id,
+        from: "2026-09-25",
+        to: "2026-10-24",
+      }),
+    });
+    expect(prior.status).toBe(201);
+
+    const slidingEntry = await app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: slidingProject.id,
+        description: "Open sliding",
+        startedAt: "2026-10-27T10:00:00.000Z",
+        endedAt: "2026-10-27T11:00:00.000Z",
+      }),
+    });
+    expect(slidingEntry.status).toBe(201);
+    const slidingAmount = ((await slidingEntry.json()) as { amount: number }).amount;
+
+    const { pool } = getWorkspace();
+    const timeZone = await getWorkspaceCalendarTimezone(pool, DEFAULT_WORKSPACE_ID);
+    const today = toLocalDateKey(new Date(), timeZone);
+    const calendarEntry = await app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: calendarProject.id,
+        description: "Calendar open",
+        startedAt: `${today}T12:00:00.000Z`,
+        endedAt: `${today}T13:00:00.000Z`,
+      }),
+    });
+    expect(calendarEntry.status).toBe(201);
+    const calendarAmount = ((await calendarEntry.json()) as { amount: number }).amount;
+
+    const res = await app.request("/api/time-entries/unbilled-this-month");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      totalAmount: number;
+      incompleteCount: number;
+    };
+    expect(body.totalAmount).toBe(
+      Math.round((slidingAmount + calendarAmount) * 100) / 100,
+    );
   });
 });

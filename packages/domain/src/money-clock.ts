@@ -57,3 +57,52 @@ export function summarizeUnbilledMonth(
     incompleteCount,
   };
 }
+
+export type UnbilledPeriodEntry = UnbilledMonthEntry & {
+  clientId: string | null;
+};
+
+export type ClientUnbilledPeriod = {
+  clientId: string;
+  from: string;
+  to: string;
+};
+
+/**
+ * Unbilled across Clients: sum of Billable Complete, not-yet-invoiced amounts
+ * whose start falls in that Client's open Billing Period, plus incomplete count.
+ */
+export function summarizeUnbilledAcrossClientPeriods(
+  entries: UnbilledPeriodEntry[],
+  clients: ClientUnbilledPeriod[],
+  options: { timeZone: string },
+): UnbilledMonthSummary {
+  const periodByClient = new Map(
+    clients.map((client) => [client.clientId, client]),
+  );
+  let totalAmount = 0;
+  let incompleteCount = 0;
+
+  for (const entry of entries) {
+    if (!entry.clientId) continue;
+    const period = periodByClient.get(entry.clientId);
+    if (!period) continue;
+
+    const dateKey = toLocalDateKey(new Date(entry.startedAt), options.timeZone);
+    if (dateKey < period.from || dateKey > period.to) continue;
+
+    if (entry.billableComplete && !entry.invoiced) {
+      totalAmount += entry.amount ?? 0;
+      continue;
+    }
+
+    if (entry.endedAt !== null && !entry.billableComplete && !entry.invoiced) {
+      incompleteCount += 1;
+    }
+  }
+
+  return {
+    totalAmount: Math.round(totalAmount * 100) / 100,
+    incompleteCount,
+  };
+}

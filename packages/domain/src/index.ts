@@ -122,9 +122,12 @@ export {
 } from "./day-ribbon.js";
 export {
   computeLiveEarnings,
+  summarizeUnbilledAcrossClientPeriods,
   summarizeUnbilledMonth,
+  type ClientUnbilledPeriod,
   type UnbilledMonthEntry,
   type UnbilledMonthSummary,
+  type UnbilledPeriodEntry,
 } from "./money-clock.js";
 export {
   summarizeMonthReadiness,

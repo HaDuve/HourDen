@@ -507,17 +507,61 @@ export async function findInvoiceForPeriod(
 export type BillingMonthInvoiceStatus = {
   clientId: string;
   status: "issued" | "sent";
+  periodStart: string;
+  periodEnd: string;
 };
 
+/** Non-voided Invoices for month-readiness / Billing Cycle suggestions. */
+export async function listInvoicesForMonthReadiness(
+  pool: Pool,
+  workspaceId: string,
+): Promise<BillingMonthInvoiceStatus[]> {
+  const result = await pool.query<{
+    client_id: string;
+    status: string;
+    period_start: string;
+    period_end: string;
+  }>(
+    `
+      SELECT
+        client_id,
+        status,
+        period_start::text,
+        period_end::text
+      FROM invoices
+      WHERE workspace_id = $1
+        AND status IN ('issued', 'sent')
+    `,
+    [workspaceId],
+  );
+
+  return result.rows.map((row) => ({
+    clientId: row.client_id,
+    status: row.status as "issued" | "sent",
+    periodStart: row.period_start,
+    periodEnd: row.period_end,
+  }));
+}
+
+/** @deprecated Prefer listInvoicesForMonthReadiness (period overlap). */
 export async function listInvoicesForBillingMonth(
   pool: Pool,
   workspaceId: string,
   periodEnd: string,
 ): Promise<BillingMonthInvoiceStatus[]> {
   const { year, month } = billingMonthKey(periodEnd);
-  const result = await pool.query<{ client_id: string; status: string }>(
+  const result = await pool.query<{
+    client_id: string;
+    status: string;
+    period_start: string;
+    period_end: string;
+  }>(
     `
-      SELECT client_id, status
+      SELECT
+        client_id,
+        status,
+        period_start::text,
+        period_end::text
       FROM invoices
       WHERE workspace_id = $1
         AND EXTRACT(YEAR FROM period_end) = $2
@@ -530,6 +574,8 @@ export async function listInvoicesForBillingMonth(
   return result.rows.map((row) => ({
     clientId: row.client_id,
     status: row.status as "issued" | "sent",
+    periodStart: row.period_start,
+    periodEnd: row.period_end,
   }));
 }
 

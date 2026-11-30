@@ -1,6 +1,6 @@
 import {
-  summarizeUnbilledMonth,
-  toLocalDateKey,
+  suggestBillingPeriod,
+  summarizeUnbilledAcrossClientPeriods,
   type CreateManualEntryInput,
   type StartTimerInput,
   type StopTimerInput,
@@ -8,14 +8,16 @@ import {
 } from "@hourden/domain";
 import { Hono } from "hono";
 import type { Pool } from "pg";
+import { listClients } from "./db/clients.js";
+import { listInvoicesForMonthReadiness } from "./db/invoices.js";
 import {
   createManualEntry,
   deleteTimeEntry,
   getRunningTimer,
   listDescriptionSuggestions,
+  listMonthReadinessEntriesForRange,
   listTrackerTimeEntries,
   listTimeEntriesForDate,
-  listTimeEntriesForDateRange,
   startTimer,
   stopTimer,
   updateTimeEntry,
@@ -27,16 +29,6 @@ import {
   notifyTrackerEntriesChanged,
 } from "./events/notify-tracker.js";
 import { getCurrentWorkspaceId } from "./workspace.js";
-
-function calendarMonthBounds(monthKey: string): { from: string; to: string } {
-  const [year, month] = monthKey.split("-").map(Number);
-  const lastDay = new Date(Date.UTC(year!, month!, 0)).getUTCDate();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return {
-    from: `${year}-${pad(month!)}-01`,
-    to: `${year}-${pad(month!)}-${pad(lastDay)}`,
-  };
-}
 
 async function readJsonBody<T>(
   c: { req: { json: () => Promise<T> }; json: (data: unknown, status?: number) => Response },
@@ -69,19 +61,49 @@ export function createTimeEntriesRouter(pool: Pool) {
   router.get("/unbilled-this-month", async (c) => {
     const workspaceId = getCurrentWorkspaceId();
     const timeZone = await getWorkspaceCalendarTimezone(pool, workspaceId);
-    const monthKey = toLocalDateKey(new Date(), timeZone).slice(0, 7);
-    const { from, to } = calendarMonthBounds(monthKey);
-    const entries = await listTimeEntriesForDateRange(
+    const [clients, invoices] = await Promise.all([
+      listClients(pool, workspaceId),
+      listInvoicesForMonthReadiness(pool, workspaceId),
+    ]);
+
+    const periods = clients.map((client) => {
+      const period = suggestBillingPeriod(
+        client.billingCycle,
+        invoices
+          .filter((invoice) => invoice.clientId === client.id)
+          .map((invoice) => ({
+            periodStart: invoice.periodStart,
+            periodEnd: invoice.periodEnd,
+            status: invoice.status,
+          })),
+      );
+      return { clientId: client.id, from: period.from, to: period.to };
+    });
+
+    if (periods.length === 0) {
+      return c.json({ totalAmount: 0, incompleteCount: 0 });
+    }
+
+    const entryFrom = periods.reduce(
+      (min, period) => (period.from < min ? period.from : min),
+      periods[0]!.from,
+    );
+    const entryTo = periods.reduce(
+      (max, period) => (period.to > max ? period.to : max),
+      periods[0]!.to,
+    );
+
+    const entries = await listMonthReadinessEntriesForRange(
       pool,
       workspaceId,
-      from,
-      to,
+      entryFrom,
+      entryTo,
       timeZone,
     );
-    const summary = summarizeUnbilledMonth(entries, { monthKey, timeZone });
+    const summary = summarizeUnbilledAcrossClientPeriods(entries, periods, {
+      timeZone,
+    });
     return c.json({
-      from,
-      to,
       totalAmount: summary.totalAmount,
       incompleteCount: summary.incompleteCount,
     });
