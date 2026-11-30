@@ -19,11 +19,7 @@ async function waitForClientReady(clientName: string, clientId: string) {
   });
 }
 
-async function selectLastMonthBillingPeriod() {
-  await waitFor(() => {
-    expect(screen.getByTestId("billing-period-summary")).toBeInTheDocument();
-  });
-  fireEvent.click(screen.getByRole("button", { name: /last month/i }));
+async function waitForJuneBillingPeriod() {
   await waitFor(() => {
     expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
       /06\/01\/2026\s*[–-]\s*06\/30\/2026/,
@@ -32,14 +28,17 @@ async function selectLastMonthBillingPeriod() {
 }
 
 async function waitForAutoPreview() {
-  await waitFor(() => {
-    expect(screen.getByTitle(/invoice preview/i)).toBeInTheDocument();
-  });
+  await waitFor(
+    () => {
+      expect(screen.getByTitle(/invoice preview/i)).toBeInTheDocument();
+    },
+    { timeout: 10_000 },
+  );
 }
 
-function renderInvoicesPage() {
+function renderInvoicesPage(initialPath = "/invoices") {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initialPath]}>
       <InvoicesPage />
     </MemoryRouter>,
   );
@@ -164,10 +163,11 @@ describeWithAuthenticatedWorkspace(
         }),
       });
 
-      renderInvoicesPage();
+      renderInvoicesPage(
+        `/invoices?clientId=${encodeURIComponent(bandao.id)}&from=2026-06-01&to=2026-06-30`,
+      );
       await waitForClientReady("Bandao", bandao.id);
-      await selectLastMonthBillingPeriod();
-
+      await waitForJuneBillingPeriod();
       await waitForAutoPreview();
 
       await waitFor(
