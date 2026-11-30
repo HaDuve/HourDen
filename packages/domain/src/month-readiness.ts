@@ -15,11 +15,16 @@ export type MonthReadinessClient = {
   id: string;
   name: string;
   hasRecipient: boolean;
+  /** Suggested or override Billing Period for this Client. */
+  from: string;
+  to: string;
 };
 
 export type MonthReadinessInvoice = {
   clientId: string;
   status: "issued" | "sent";
+  periodStart: string;
+  periodEnd: string;
 };
 
 export type IncompleteReadinessEntry = {
@@ -31,6 +36,8 @@ export type IncompleteReadinessEntry = {
 export type ClientMonthReadiness = {
   clientId: string;
   clientName: string;
+  from: string;
+  to: string;
   billableCompleteCount: number;
   stoppedEntryCount: number;
   unbilledAmount: number;
@@ -40,8 +47,9 @@ export type ClientMonthReadiness = {
 };
 
 export type MonthReadinessSummary = {
-  from: string;
-  to: string;
+  /** Shared override range when every Client uses the same period; null when mixed. */
+  from: string | null;
+  to: string | null;
   invoiceSenderConfigured: boolean;
   monthClosed: boolean;
   clients: ClientMonthReadiness[];
@@ -58,6 +66,33 @@ function roundAmount(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+function periodsOverlap(
+  aFrom: string,
+  aTo: string,
+  bFrom: string,
+  bTo: string,
+): boolean {
+  return aFrom <= bTo && aTo >= bFrom;
+}
+
+function invoiceStatusForPeriod(
+  clientId: string,
+  from: string,
+  to: string,
+  invoices: MonthReadinessInvoice[],
+): "none" | "issued" | "sent" {
+  let status: "none" | "issued" | "sent" = "none";
+  for (const invoice of invoices) {
+    if (invoice.clientId !== clientId) continue;
+    if (!periodsOverlap(from, to, invoice.periodStart, invoice.periodEnd)) {
+      continue;
+    }
+    if (invoice.status === "sent") return "sent";
+    if (invoice.status === "issued") status = "issued";
+  }
+  return status;
+}
+
 function sortPriority(row: ClientMonthReadiness): number {
   const hasBlockers =
     row.missingRecipient || row.incompleteEntries.length > 0;
@@ -68,18 +103,15 @@ function sortPriority(row: ClientMonthReadiness): number {
 }
 
 /**
- * Per-Client invoice readiness for a Billing Period: text counts, unbilled
- * amount, existing Invoice status, and in-place fix targets (incomplete
- * Descriptions, missing Recipient). Sorted blockers/incomplete first.
+ * Per-Client invoice readiness for each Client's Billing Period: text counts,
+ * unbilled amount, existing Invoice status (by period overlap), and in-place
+ * fix targets. Entries counted by local date within that Client's [from, to].
  */
 export function summarizeMonthReadiness(
   input: MonthReadinessInput,
-  options: { monthKey: string; timeZone: string; from: string; to: string },
+  options: { timeZone: string },
 ): MonthReadinessSummary {
   const clientById = new Map(input.clients.map((c) => [c.id, c]));
-  const invoiceByClient = new Map(
-    input.invoices.map((invoice) => [invoice.clientId, invoice.status]),
-  );
 
   type Acc = {
     billableCompleteCount: number;
@@ -93,13 +125,13 @@ export function summarizeMonthReadiness(
   for (const entry of input.entries) {
     if (!entry.clientId) continue;
 
-    const dateKey = toLocalDateKey(new Date(entry.startedAt), options.timeZone);
-    if (!dateKey.startsWith(options.monthKey)) continue;
-
-    if (entry.endedAt === null) continue;
-
     const client = clientById.get(entry.clientId);
     if (!client) continue;
+
+    const dateKey = toLocalDateKey(new Date(entry.startedAt), options.timeZone);
+    if (dateKey < client.from || dateKey > client.to) continue;
+
+    if (entry.endedAt === null) continue;
 
     let acc = byClient.get(entry.clientId);
     if (!acc) {
@@ -134,14 +166,20 @@ export function summarizeMonthReadiness(
   const clients: ClientMonthReadiness[] = [...byClient.entries()].map(
     ([clientId, acc]) => {
       const client = clientById.get(clientId)!;
-      const invoiceStatus = invoiceByClient.get(clientId) ?? "none";
       return {
         clientId,
         clientName: client.name,
+        from: client.from,
+        to: client.to,
         billableCompleteCount: acc.billableCompleteCount,
         stoppedEntryCount: acc.stoppedEntryCount,
         unbilledAmount: roundAmount(acc.unbilledAmount),
-        invoiceStatus,
+        invoiceStatus: invoiceStatusForPeriod(
+          clientId,
+          client.from,
+          client.to,
+          input.invoices,
+        ),
         incompleteEntries: acc.incompleteEntries,
         missingRecipient: !client.hasRecipient,
       };
@@ -158,9 +196,16 @@ export function summarizeMonthReadiness(
     .filter((row) => row.billableCompleteCount > 0)
     .every((row) => row.invoiceStatus === "issued" || row.invoiceStatus === "sent");
 
+  const sharedFrom = input.clients[0]?.from ?? null;
+  const sharedTo = input.clients[0]?.to ?? null;
+  const allSamePeriod =
+    sharedFrom !== null &&
+    sharedTo !== null &&
+    input.clients.every((c) => c.from === sharedFrom && c.to === sharedTo);
+
   return {
-    from: options.from,
-    to: options.to,
+    from: allSamePeriod ? sharedFrom : null,
+    to: allSamePeriod ? sharedTo : null,
     invoiceSenderConfigured: input.invoiceSenderConfigured,
     monthClosed,
     clients,

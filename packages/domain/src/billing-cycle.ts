@@ -1,3 +1,5 @@
+import { toLocalDateKey } from "./clockify-csv.js";
+
 export type BillingPeriod = {
   from: string;
   to: string;
@@ -10,6 +12,15 @@ export type InvoicePeriodRef = {
   periodStart: string;
   periodEnd: string;
   status: string;
+};
+
+export type ClientBillingCycleInput = {
+  id: string;
+  billingCycle: BillingCycle;
+};
+
+export type ClientInvoicePeriodRef = InvoicePeriodRef & {
+  clientId: string;
 };
 
 function pad2(n: number): string {
@@ -59,6 +70,47 @@ export function calendarMonthPeriod(reference = new Date()): BillingPeriod {
     from: toIsoDate(year, monthIndex, 1),
     to: toIsoDate(year, monthIndex, daysInMonth(year, monthIndex)),
   };
+}
+
+/** Date whose local Y/M/D match an ISO date key (for `calendarMonthPeriod`). */
+export function referenceDateFromLocalDateKey(dateKey: string): Date {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new Date(year!, month! - 1, day!);
+}
+
+/**
+ * Suggest a Billing Period using the Workspace Calendar Timezone for the
+ * null-cycle (calendar month) path.
+ */
+export function suggestBillingPeriodForTimeZone(
+  cycle: BillingCycle,
+  invoices: InvoicePeriodRef[],
+  timeZone: string,
+  now = new Date(),
+): BillingPeriod {
+  return suggestBillingPeriod(
+    cycle,
+    invoices,
+    referenceDateFromLocalDateKey(toLocalDateKey(now, timeZone)),
+  );
+}
+
+/** Per-Client suggested periods for Close the Month / Unbilled. */
+export function suggestClientBillingPeriods(
+  clients: ClientBillingCycleInput[],
+  invoices: ClientInvoicePeriodRef[],
+  timeZone: string,
+  now = new Date(),
+): Array<{ clientId: string; from: string; to: string }> {
+  return clients.map((client) => {
+    const period = suggestBillingPeriodForTimeZone(
+      client.billingCycle,
+      invoices.filter((invoice) => invoice.clientId === client.id),
+      timeZone,
+      now,
+    );
+    return { clientId: client.id, from: period.from, to: period.to };
+  });
 }
 
 function periodCoveredByNonVoidedInvoice(

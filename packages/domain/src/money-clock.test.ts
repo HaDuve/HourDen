@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   computeLiveEarnings,
+  summarizeUnbilledAcrossClientPeriods,
   summarizeUnbilledMonth,
 } from "./money-clock.js";
 
@@ -111,5 +112,103 @@ describe("summarizeUnbilledMonth", () => {
     );
 
     expect(summary.totalAmount).toBe(40);
+  });
+});
+
+describe("summarizeUnbilledAcrossClientPeriods", () => {
+  const timeZone = "Europe/Berlin";
+
+  it("sums unbilled amounts across each Client's own Billing Period", () => {
+    const summary = summarizeUnbilledAcrossClientPeriods(
+      [
+        {
+          clientId: "sliding",
+          startedAt: "2026-10-27T10:00:00.000Z",
+          endedAt: "2026-10-27T11:00:00.000Z",
+          amount: 85,
+          billableComplete: true,
+          invoiced: false,
+        },
+        {
+          clientId: "sliding",
+          startedAt: "2026-11-10T10:00:00.000Z",
+          endedAt: "2026-11-10T11:00:00.000Z",
+          amount: 85,
+          billableComplete: true,
+          invoiced: false,
+        },
+        {
+          clientId: "calendar",
+          startedAt: "2026-11-05T10:00:00.000Z",
+          endedAt: "2026-11-05T11:00:00.000Z",
+          amount: 100,
+          billableComplete: true,
+          invoiced: false,
+        },
+        {
+          // Outside sliding period
+          clientId: "sliding",
+          startedAt: "2026-10-20T10:00:00.000Z",
+          endedAt: "2026-10-20T11:00:00.000Z",
+          amount: 85,
+          billableComplete: true,
+          invoiced: false,
+        },
+        {
+          // Outside calendar Nov
+          clientId: "calendar",
+          startedAt: "2026-10-27T10:00:00.000Z",
+          endedAt: "2026-10-27T11:00:00.000Z",
+          amount: 100,
+          billableComplete: true,
+          invoiced: false,
+        },
+      ],
+      [
+        { clientId: "sliding", from: "2026-10-25", to: "2026-11-21" },
+        { clientId: "calendar", from: "2026-11-01", to: "2026-11-30" },
+      ],
+      { timeZone },
+    );
+
+    expect(summary).toEqual({ totalAmount: 270, incompleteCount: 0 });
+  });
+
+  it("counts incomplete stopped entries inside each Client period", () => {
+    const summary = summarizeUnbilledAcrossClientPeriods(
+      [
+        {
+          clientId: "sliding",
+          startedAt: "2026-11-01T10:00:00.000Z",
+          endedAt: "2026-11-01T11:00:00.000Z",
+          amount: 85,
+          billableComplete: true,
+          invoiced: false,
+        },
+        {
+          clientId: "sliding",
+          startedAt: "2026-11-02T10:00:00.000Z",
+          endedAt: "2026-11-02T11:00:00.000Z",
+          amount: null,
+          billableComplete: false,
+          invoiced: false,
+        },
+        {
+          clientId: "calendar",
+          startedAt: "2026-11-05T10:00:00.000Z",
+          endedAt: "2026-11-05T11:00:00.000Z",
+          amount: null,
+          billableComplete: false,
+          invoiced: false,
+        },
+      ],
+      [
+        { clientId: "sliding", from: "2026-10-25", to: "2026-11-21" },
+        { clientId: "calendar", from: "2026-11-01", to: "2026-11-30" },
+      ],
+      { timeZone },
+    );
+
+    expect(summary).toEqual({ totalAmount: 85, incompleteCount: 2 });
   });
 });

@@ -105,8 +105,6 @@ function createFetchMock(
       return Promise.resolve({
         ok: true,
         json: async () => ({
-          from: "2026-07-01",
-          to: "2026-07-31",
           totalAmount: 120,
           incompleteCount: 0,
         }),
@@ -222,18 +220,15 @@ describe("TrackerPage", () => {
     });
   });
 
-  it("shows an Unbilled this month chip that links to Close the Month for the period", async () => {
+  it("shows an Unbilled chip that links to Close the Month without a calendar range", async () => {
     vi.stubGlobal("fetch", createFetchMock([morningEntry, afternoonEntry]));
 
     renderTrackerPage();
 
     const chip = await screen.findByRole("link", {
-      name: /unbilled this month/i,
+      name: /^unbilled/i,
     });
-    expect(chip).toHaveAttribute(
-      "href",
-      "/close-the-month?from=2026-07-01&to=2026-07-31",
-    );
+    expect(chip).toHaveAttribute("href", "/close-the-month");
     expect(chip.className).not.toMatch(/text-primary/);
     expect(within(chip).getByText(/€120\.00/)).toBeInTheDocument();
   });
@@ -245,8 +240,6 @@ describe("TrackerPage", () => {
         return Promise.resolve({
           ok: true,
           json: async () => ({
-            from: "2026-07-01",
-            to: "2026-07-31",
             totalAmount: 60,
             incompleteCount: 2,
           }),
@@ -259,7 +252,7 @@ describe("TrackerPage", () => {
     renderTrackerPage();
 
     const chip = await screen.findByRole("link", {
-      name: /unbilled this month/i,
+      name: /^unbilled/i,
     });
     expect(within(chip).getByText(/2 incomplete/i)).toBeInTheDocument();
   });

@@ -16,6 +16,8 @@ function readinessResponse(overrides: Record<string, unknown> = {}) {
       {
         clientId: bandaoId,
         clientName: "Bandao",
+        from: "2026-10-01",
+        to: "2026-10-31",
         billableCompleteCount: 1,
         stoppedEntryCount: 2,
         unbilledAmount: 85,
@@ -85,6 +87,70 @@ describe("CloseTheMonthPage", () => {
     expect(document.querySelector("svg")).toBeNull();
   });
 
+  it("shows each Client Billing Period and deep-links Preview with it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      createFetchMock(
+        readinessResponse({
+          from: null,
+          to: null,
+          clients: [
+            {
+              clientId: bandaoId,
+              clientName: "Bandao",
+              from: "2026-10-25",
+              to: "2026-11-21",
+              billableCompleteCount: 2,
+              stoppedEntryCount: 2,
+              unbilledAmount: 170,
+              invoiceStatus: "none",
+              missingRecipient: false,
+              incompleteEntries: [],
+            },
+          ],
+        }),
+      ),
+    );
+
+    renderPage("/close-the-month");
+
+    expect(await screen.findByText(/10\/25\/2026/)).toBeInTheDocument();
+    expect(screen.getByText(/11\/21\/2026/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /preview invoice/i }),
+    ).toHaveAttribute(
+      "href",
+      `/invoices?clientId=${bandaoId}&from=2026-10-25&to=2026-11-21`,
+    );
+  });
+
+  it("loads without from/to when no override is in the URL", async () => {
+    const fetchMock = createFetchMock(
+      readinessResponse({ from: null, to: null }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderPage("/close-the-month");
+
+    await screen.findByText("Bandao");
+    expect(fetchMock).toHaveBeenCalledWith("/api/invoices/month-readiness");
+  });
+
+  it("does not show an unapplied calendar-month filter before the Operator chooses one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      createFetchMock(readinessResponse({ from: null, to: null })),
+    );
+
+    renderPage("/close-the-month");
+
+    await screen.findByText("Bandao");
+    expect(
+      screen.getByRole("button", { name: /filter by period/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/billing period/i)).not.toBeInTheDocument();
+  });
+
   it("fixes a missing Description inline and refreshes readiness", async () => {
     const fetchMock = createFetchMock();
     let call = 0;
@@ -105,6 +171,8 @@ describe("CloseTheMonthPage", () => {
                 {
                   clientId: bandaoId,
                   clientName: "Bandao",
+                  from: "2026-10-01",
+                  to: "2026-10-31",
                   billableCompleteCount: 2,
                   stoppedEntryCount: 2,
                   unbilledAmount: 170,
@@ -157,6 +225,8 @@ describe("CloseTheMonthPage", () => {
             {
               clientId: bandaoId,
               clientName: "Bandao",
+              from: "2026-10-01",
+              to: "2026-10-31",
               billableCompleteCount: 1,
               stoppedEntryCount: 1,
               unbilledAmount: 85,
@@ -189,6 +259,8 @@ describe("CloseTheMonthPage", () => {
             {
               clientId: bandaoId,
               clientName: "Bandao",
+              from: "2026-10-01",
+              to: "2026-10-31",
               billableCompleteCount: 1,
               stoppedEntryCount: 1,
               unbilledAmount: 0,

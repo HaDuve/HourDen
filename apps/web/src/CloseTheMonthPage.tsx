@@ -6,6 +6,7 @@ import { DateRangeFilter } from "./DateRangeFilter.js";
 import {
   billingPeriodFromSearchParams,
   currentMonthRange,
+  type DateRange,
 } from "./date-range.js";
 import { PageMain } from "./layout/PageMain.js";
 import { mobilePrimaryButtonClass } from "./layout/tap-targets.js";
@@ -20,17 +21,19 @@ import {
   pageSubtitleClass,
   pageTitleClass,
   primaryButtonClass,
+  secondaryButtonClass,
 } from "./layout/ui-classes.js";
 import { useIsMobile } from "./layout/use-is-mobile.js";
 import { useLocaleFormat } from "./locale/use-locale-format.js";
 
 async function fetchMonthReadiness(
-  from: string,
-  to: string,
+  range?: DateRange | null,
 ): Promise<MonthReadinessSummary> {
-  const res = await fetch(
-    `/api/invoices/month-readiness?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-  );
+  const qs =
+    range != null
+      ? `?from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`
+      : "";
+  const res = await fetch(`/api/invoices/month-readiness${qs}`);
   if (!res.ok) {
     throw new Error(`Failed to load month readiness (${res.status})`);
   }
@@ -122,14 +125,18 @@ function IncompleteDescriptionFix({
 export default function CloseTheMonthPage() {
   const { t } = useTranslation();
   const [searchParams] = useSearchParams();
-  const { formatCurrency } = useLocaleFormat();
+  const { formatCurrency, formatIsoDate } = useLocaleFormat();
   const isMobile = useIsMobile();
   const previewButtonClass = mobilePrimaryButtonClass(isMobile);
 
-  const initialRange =
-    billingPeriodFromSearchParams(searchParams) ?? currentMonthRange();
-  const [from, setFrom] = useState(initialRange.from);
-  const [to, setTo] = useState(initialRange.to);
+  const explicitRange = billingPeriodFromSearchParams(searchParams);
+  const [overrideRange, setOverrideRange] = useState<DateRange | null>(
+    explicitRange,
+  );
+  const [filterEditing, setFilterEditing] = useState(explicitRange != null);
+  const [filterRange, setFilterRange] = useState<DateRange>(
+    explicitRange ?? currentMonthRange(),
+  );
   const [summary, setSummary] = useState<MonthReadinessSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -138,14 +145,14 @@ export default function CloseTheMonthPage() {
     setLoading(true);
     setError(null);
     try {
-      setSummary(await fetchMonthReadiness(from, to));
+      setSummary(await fetchMonthReadiness(overrideRange));
     } catch {
       setSummary(null);
       setError(t("closeTheMonth.loadFailed"));
     } finally {
       setLoading(false);
     }
-  }, [from, to, t]);
+  }, [overrideRange, t]);
 
   useEffect(() => {
     void load();
@@ -159,15 +166,28 @@ export default function CloseTheMonthPage() {
       </header>
 
       <div className="mb-8">
-        <DateRangeFilter
-          from={from}
-          to={to}
-          periodLabel={t("invoices.billingPeriod")}
-          onChange={({ from: nextFrom, to: nextTo }) => {
-            setFrom(nextFrom);
-            setTo(nextTo);
-          }}
-        />
+        {filterEditing || overrideRange != null ? (
+          <DateRangeFilter
+            from={filterRange.from}
+            to={filterRange.to}
+            periodLabel={t("invoices.billingPeriod")}
+            onChange={(next) => {
+              setFilterRange(next);
+              setOverrideRange(next);
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => {
+              setFilterEditing(true);
+              setFilterRange(currentMonthRange());
+            }}
+          >
+            {t("closeTheMonth.filterByPeriod")}
+          </button>
+        )}
       </div>
 
       {error ? <p className={`mb-6 ${errorBannerClass}`}>{error}</p> : null}
@@ -214,6 +234,7 @@ export default function CloseTheMonthPage() {
                 : client.invoiceStatus === "issued"
                   ? t("closeTheMonth.invoiceIssued")
                   : t("closeTheMonth.invoiceSent");
+            const periodLabel = `${formatIsoDate(client.from)} – ${formatIsoDate(client.to)}`;
 
             return (
               <li key={client.clientId} className="py-4">
@@ -221,6 +242,8 @@ export default function CloseTheMonthPage() {
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-content">{client.clientName}</p>
                     <p className={metaTextClass}>
+                      {periodLabel}
+                      <span aria-hidden="true"> · </span>
                       {readiness}
                       <span aria-hidden="true"> · </span>
                       {invoiceLabel}
@@ -258,7 +281,11 @@ export default function CloseTheMonthPage() {
                 client.incompleteEntries.length === 0 ? (
                   <div className="mt-3">
                     <Link
-                      to={invoicePreviewHref(client.clientId, from, to)}
+                      to={invoicePreviewHref(
+                        client.clientId,
+                        client.from,
+                        client.to,
+                      )}
                       className={`${previewButtonClass} inline-flex no-underline`}
                     >
                       {t("closeTheMonth.previewInvoice")}

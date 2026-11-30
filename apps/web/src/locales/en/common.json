@@ -226,8 +226,8 @@
     "dayRibbonResizeEnd": "Resize end of {{description}}",
     "timerRunning": "Timer running — {{duration}}",
     "liveCounterWithEarnings": "{{duration}} · {{amount}}",
-    "unbilledThisMonth": "Unbilled this month",
-    "unbilledThisMonthAria": "Unbilled this month {{amount}}",
+    "unbilled": "Unbilled",
+    "unbilledAria": "Unbilled {{amount}}",
     "unbilledIncomplete": "{{count}} incomplete",
     "addDescriptionWhenDone": "(add description when done)",
     "loading": "Loading entries…",
@@ -451,6 +451,7 @@
     "missingSender": "Invoice Sender is not configured.",
     "fixInvoiceSender": "Set up Invoice Sender",
     "previewInvoice": "Preview invoice",
-    "openFromInvoices": "Close the Month"
+    "openFromInvoices": "Close the Month",
+    "filterByPeriod": "Filter by period"
   }
 }

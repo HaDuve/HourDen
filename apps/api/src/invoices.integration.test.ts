@@ -2,12 +2,20 @@ import JSZip from "jszip";
 import { PDFParse } from "pdf-parse";
 import type { Pool } from "pg";
 import { expect, it } from "vitest";
-import { DEFAULT_WORKSPACE_ID } from "@hourden/domain";
+import {
+  calendarMonthPeriod,
+  DEFAULT_WORKSPACE_ID,
+  referenceDateFromLocalDateKey,
+  toLocalDateKey,
+} from "@hourden/domain";
 import { DEFAULT_INVOICE_OPERATOR } from "@hourden/domain/invoice-pdf";
 import { normalizeInvoicePdfText } from "@hourden/domain/invoice-pdf-snapshot";
 import type { InvoiceIssuanceSnapshot } from "@hourden/domain/invoice-issuance-snapshot";
 import { createApp } from "./app.js";
-import { workspaceRowToInvoiceOperator } from "./db/workspaces.js";
+import {
+  getWorkspaceCalendarTimezone,
+  workspaceRowToInvoiceOperator,
+} from "./db/workspaces.js";
 import { describeWithAuthenticatedWorkspace } from "./test/describe-with-live-api.js";
 
 async function expectedInvoiceOperator(pool: Pool) {
@@ -3485,13 +3493,15 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      from: string;
-      to: string;
+      from: string | null;
+      to: string | null;
       monthClosed: boolean;
       invoiceSenderConfigured: boolean;
       clients: Array<{
         clientId: string;
         clientName: string;
+        from: string;
+        to: string;
         billableCompleteCount: number;
         stoppedEntryCount: number;
         unbilledAmount: number;
@@ -3510,6 +3520,8 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
     const bandaoRow = body.clients[0]!;
     expect(bandaoRow).toMatchObject({
       clientId: bandao.id,
+      from: "2026-10-01",
+      to: "2026-10-31",
       billableCompleteCount: 1,
       stoppedEntryCount: 2,
       missingRecipient: false,
@@ -3522,11 +3534,186 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
 
     expect(body.clients[1]).toMatchObject({
       clientId: hannah.id,
+      from: "2026-10-01",
+      to: "2026-10-31",
       billableCompleteCount: 1,
       stoppedEntryCount: 1,
       missingRecipient: true,
       invoiceStatus: "none",
       incompleteEntries: [],
     });
+  });
+
+  it("counts cross-month period entries and matches Invoice by period overlap", async () => {
+    const { app } = getWorkspace();
+    const bandao = await createClient(app, {
+      name: "Bandao",
+      legalName: "BANDAO Guidance GmbH",
+      addressLine1: "Schloßbergstraße 1",
+      addressLine2: "82319 Starnberg",
+    });
+    const ondojo = await createProject(app, bandao.id, "Ondojo");
+
+    await app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: ondojo.id,
+        description: "October day",
+        startedAt: "2026-10-27T10:00:00.000Z",
+        endedAt: "2026-10-27T11:00:00.000Z",
+      }),
+    });
+    await app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: ondojo.id,
+        description: "November day",
+        startedAt: "2026-11-10T10:00:00.000Z",
+        endedAt: "2026-11-10T11:00:00.000Z",
+      }),
+    });
+
+    const beforeIssue = await app.request(
+      "/api/invoices/month-readiness?from=2026-10-25&to=2026-11-21",
+    );
+    expect(beforeIssue.status).toBe(200);
+    const beforeBody = (await beforeIssue.json()) as {
+      clients: Array<{
+        billableCompleteCount: number;
+        unbilledAmount: number;
+        invoiceStatus: string;
+        from: string;
+        to: string;
+      }>;
+    };
+    expect(beforeBody.clients[0]).toMatchObject({
+      from: "2026-10-25",
+      to: "2026-11-21",
+      billableCompleteCount: 2,
+      invoiceStatus: "none",
+    });
+    expect(beforeBody.clients[0]!.unbilledAmount).toBeGreaterThan(0);
+
+    const issued = await app.request("/api/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: bandao.id,
+        from: "2026-10-25",
+        to: "2026-11-21",
+      }),
+    });
+    expect(issued.status).toBe(201);
+
+    const afterIssue = await app.request(
+      "/api/invoices/month-readiness?from=2026-10-25&to=2026-11-21",
+    );
+    const afterBody = (await afterIssue.json()) as {
+      monthClosed: boolean;
+      clients: Array<{ invoiceStatus: string }>;
+    };
+    expect(afterBody.clients[0]!.invoiceStatus).toBe("issued");
+    expect(afterBody.monthClosed).toBe(true);
+  });
+
+  it("uses each Client's suggested Billing Period when from/to are omitted", async () => {
+    const { app } = getWorkspace();
+    const sliding = await createClient(app, {
+      name: "Sliding Co",
+      legalName: "Sliding GmbH",
+      addressLine1: "Main 1",
+      addressLine2: "80000 Munich",
+    });
+    const calendar = await createClient(app, {
+      name: "Calendar Co",
+      legalName: "Calendar GmbH",
+      addressLine1: "Side 2",
+      addressLine2: "80000 Munich",
+    });
+    const slidingProject = await createProject(app, sliding.id, "Slide");
+    const calendarProject = await createProject(app, calendar.id, "Cal");
+
+    // Establish sliding cycle via a prior issued period (Sep 25 – Oct 24)
+    await app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: slidingProject.id,
+        description: "Prior cycle",
+        startedAt: "2026-10-01T10:00:00.000Z",
+        endedAt: "2026-10-01T11:00:00.000Z",
+      }),
+    });
+    const prior = await app.request("/api/invoices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: sliding.id,
+        from: "2026-09-25",
+        to: "2026-10-24",
+      }),
+    });
+    expect(prior.status).toBe(201);
+
+    // Current open sliding period: Oct 25 – Nov 24
+    await app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: slidingProject.id,
+        description: "Open sliding Oct",
+        startedAt: "2026-10-27T10:00:00.000Z",
+        endedAt: "2026-10-27T11:00:00.000Z",
+      }),
+    });
+    const timeZone = await getWorkspaceCalendarTimezone(
+      getWorkspace().pool,
+      DEFAULT_WORKSPACE_ID,
+    );
+    const expectedCalendar = calendarMonthPeriod(
+      referenceDateFromLocalDateKey(toLocalDateKey(new Date(), timeZone)),
+    );
+    const midMonthDay = expectedCalendar.from.slice(0, 8) + "05";
+
+    await app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: calendarProject.id,
+        description: "Calendar month work",
+        startedAt: `${midMonthDay}T10:00:00.000Z`,
+        endedAt: `${midMonthDay}T11:00:00.000Z`,
+      }),
+    });
+
+    const res = await app.request("/api/invoices/month-readiness");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      from: string | null;
+      to: string | null;
+      clients: Array<{
+        clientId: string;
+        from: string;
+        to: string;
+        billableCompleteCount: number;
+      }>;
+    };
+
+    expect(body.from).toBeNull();
+    expect(body.to).toBeNull();
+
+    const slidingRow = body.clients.find((c) => c.clientId === sliding.id)!;
+    expect(slidingRow).toMatchObject({
+      from: "2026-10-25",
+      to: "2026-11-24",
+      billableCompleteCount: 1,
+    });
+
+    const calendarRow = body.clients.find((c) => c.clientId === calendar.id)!;
+    expect(calendarRow.from).toBe(expectedCalendar.from);
+    expect(calendarRow.to).toBe(expectedCalendar.to);
+    expect(calendarRow.billableCompleteCount).toBe(1);
   });
 });
