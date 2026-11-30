@@ -2,6 +2,7 @@ import {
   suggestClientBillingPeriods,
   summarizeUnbilledAcrossClientPeriods,
   type CreateManualEntryInput,
+  type SplitTimeEntryInput,
   type StartTimerInput,
   type StopTimerInput,
   type UpdateTimeEntryInput,
@@ -18,6 +19,7 @@ import {
   listMonthReadinessEntriesForRange,
   listTrackerTimeEntries,
   listTimeEntriesForDate,
+  splitTimeEntry,
   startTimer,
   stopTimer,
   updateTimeEntry,
@@ -176,6 +178,41 @@ export function createTimeEntriesRouter(pool: Pool) {
     }
 
     notifyTimerMutation(getCurrentWorkspaceId());
+    return c.json(result);
+  });
+
+  router.post("/:id/split", async (c) => {
+    const body = await readJsonBody<SplitTimeEntryInput>(c);
+    if (body instanceof Response) return body;
+
+    if (!body.splitAt || typeof body.splitAt !== "string") {
+      return c.json({ error: "splitAt is required" }, 400);
+    }
+
+    const result = await splitTimeEntry(
+      pool,
+      getCurrentWorkspaceId(),
+      c.req.param("id"),
+      body.splitAt,
+    );
+
+    if (result === "not_found") {
+      return c.json({ error: "Time Entry not found" }, 404);
+    }
+    if (result === "running") {
+      return c.json({ error: "Cannot split the Running Timer" }, 409);
+    }
+    if (result === "invoiced") {
+      return c.json({ error: "Invoiced Time Entry cannot be split" }, 409);
+    }
+    if (result === "invalid_split_at") {
+      return c.json(
+        { error: "splitAt must be strictly inside the Time Entry" },
+        400,
+      );
+    }
+
+    notifyTrackerEntriesChanged(getCurrentWorkspaceId());
     return c.json(result);
   });
 

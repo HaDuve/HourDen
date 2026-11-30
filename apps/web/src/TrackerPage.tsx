@@ -364,6 +364,22 @@ export default function TrackerPage() {
     return updated;
   };
 
+  const splitEntry = async (entryId: string, splitAt: string) => {
+    setError(null);
+    const res = await fetch(`/api/time-entries/${entryId}/split`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ splitAt }),
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      const message = body?.error ?? t("tracker.splitFailed");
+      setError(message);
+      throw new Error(message);
+    }
+    await refreshEntries();
+  };
+
   const createEntryFromRibbon = async (input: DayRibbonCreateInput) => {
     setError(null);
     const res = await fetch("/api/time-entries", {
@@ -670,6 +686,9 @@ export default function TrackerPage() {
             saving={saving}
             onPatch={async (patch) => {
               await patchEntry(entry.id, patch);
+            }}
+            onSplit={async (splitAt) => {
+              await splitEntry(entry.id, splitAt);
             }}
             onDelete={() => handleDelete(entry)}
             onMobileEdit={() => openMobileEdit(entry)}
