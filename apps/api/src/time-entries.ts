@@ -18,12 +18,14 @@ import {
   listMonthReadinessEntriesForRange,
   listTrackerTimeEntries,
   listTimeEntriesForDate,
-  moveEntriesBack,
-  restoreEntryDates,
   startTimer,
   stopTimer,
   updateTimeEntry,
 } from "./db/time-entries.js";
+import {
+  moveEntriesBack,
+  restoreEntryDates,
+} from "./db/time-entry-moves.js";
 import { getWorkspaceCalendarTimezone } from "./db/workspaces.js";
 import {
   notifyRunningTimerChanged,
@@ -51,6 +53,12 @@ function movePlanErrorResponse(
   }
   if (error === "invoiced") {
     return c.json({ error: "Invoiced Time Entry cannot be moved" }, 409);
+  }
+  if (error === "target_period_invoiced") {
+    return c.json(
+      { error: "Target Billing Period was invoiced; refresh and try again" },
+      409,
+    );
   }
   return c.json({ error: "Cannot move Time Entry" }, 400);
 }
@@ -233,6 +241,9 @@ export function createTimeEntriesRouter(pool: Pool) {
     }
     if (result === "running") {
       return c.json({ error: "Running Timer cannot be restored" }, 409);
+    }
+    if (result === "invalid_range") {
+      return c.json({ error: "endedAt must be after startedAt" }, 400);
     }
 
     notifyTrackerEntriesChanged(getCurrentWorkspaceId());

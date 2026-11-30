@@ -24,10 +24,22 @@ const morningEntry = {
   durationMinutes: 60,
   invoiced: false,
   locked: false,
-  originalStartedAt: null,
+  originalStartedAt: null as string | null,
 };
 
-function createFetchMock() {
+const movedEntry = {
+  ...morningEntry,
+  startedAt: "2026-11-15T12:00:00.000Z",
+  endedAt: "2026-11-15T13:00:00.000Z",
+  originalStartedAt: morningEntry.startedAt,
+};
+
+function createFetchMock(options?: {
+  listEntries?: typeof morningEntry[];
+  afterRestore?: typeof morningEntry;
+  afterMoveBack?: typeof morningEntry;
+}) {
+  const listEntries = options?.listEntries ?? [morningEntry];
   return vi.fn((url: string, init?: RequestInit) => {
     if (url === "/api/auth/me") {
       return Promise.resolve({
@@ -39,7 +51,7 @@ function createFetchMock() {
     if (url === "/api/time-entries?limit=50") {
       return Promise.resolve({
         ok: true,
-        json: async () => ({ entries: [morningEntry] }),
+        json: async () => ({ entries: listEntries }),
       });
     }
     if (url === "/api/time-entries/running") {
@@ -74,7 +86,7 @@ function createFetchMock() {
             {
               id: morningEntry.id,
               fromStartedAt: morningEntry.startedAt,
-              toStartedAt: "2026-11-15T12:00:00.000Z",
+              toStartedAt: movedEntry.startedAt,
               targetPeriod: { from: "2026-11-01", to: "2026-11-30" },
               skippedInvoices: [],
             },
@@ -86,14 +98,7 @@ function createFetchMock() {
       return Promise.resolve({
         ok: true,
         json: async () => ({
-          entries: [
-            {
-              ...morningEntry,
-              startedAt: "2026-11-15T12:00:00.000Z",
-              endedAt: "2026-11-15T13:00:00.000Z",
-              originalStartedAt: morningEntry.startedAt,
-            },
-          ],
+          entries: [movedEntry],
           moves: [
             {
               id: morningEntry.id,
@@ -101,11 +106,27 @@ function createFetchMock() {
               previousEndedAt: morningEntry.endedAt,
               previousOriginalStartedAt: null,
               fromStartedAt: morningEntry.startedAt,
-              toStartedAt: "2026-11-15T12:00:00.000Z",
+              toStartedAt: movedEntry.startedAt,
               targetPeriod: { from: "2026-11-01", to: "2026-11-30" },
               skippedInvoices: [],
             },
           ],
+        }),
+      });
+    }
+    if (url === "/api/time-entries/restore-dates" && init?.method === "POST") {
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          entries: [options?.afterRestore ?? morningEntry],
+        }),
+      });
+    }
+    if (url === "/api/time-entries/move-back" && init?.method === "POST") {
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          entries: [options?.afterMoveBack ?? morningEntry],
         }),
       });
     }
@@ -127,7 +148,7 @@ describe("TrackerPage Move to next period", () => {
 
     await screen.findByText("Overhours");
     fireEvent.click(screen.getByRole("checkbox", { name: /Select entry/i }));
-    expect(screen.getByText(/1 entries/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 entry/i)).toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole("button", { name: /Move to next period/i }),
@@ -139,5 +160,50 @@ describe("TrackerPage Move to next period", () => {
       expect(screen.getByText(/moved from/i)).toBeInTheDocument();
     });
     expect(screen.getByText(/Entries moved/i)).toBeInTheDocument();
+  });
+
+  it("Undo toast restores pre-move dates", async () => {
+    const fetchMock = createFetchMock();
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithRunningTimer(<TrackerPage />);
+
+    await screen.findByText("Overhours");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select entry/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Move to next period/i }),
+    );
+    await screen.findByRole("dialog");
+    fireEvent.click(screen.getByRole("button", { name: /^Move$/i }));
+
+    await screen.findByText(/Entries moved/i);
+    fireEvent.click(screen.getByRole("button", { name: /^Undo$/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/time-entries/restore-dates",
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+    await waitFor(() => {
+      expect(screen.queryByText(/moved from/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it("Move back clears moved-from and restores original start", async () => {
+    vi.stubGlobal(
+      "fetch",
+      createFetchMock({
+        listEntries: [movedEntry],
+        afterMoveBack: morningEntry,
+      }),
+    );
+    renderWithRunningTimer(<TrackerPage />);
+
+    await screen.findByText(/moved from/i);
+    fireEvent.click(screen.getByRole("button", { name: /Move back/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByText(/moved from/i)).not.toBeInTheDocument();
+    });
   });
 });

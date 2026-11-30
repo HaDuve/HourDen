@@ -1077,4 +1077,217 @@ describeWithAuthenticatedWorkspace("Time Entry API", (getWorkspace) => {
       "BAN2026012",
     ]);
   });
+
+  it("keeps the earliest originalStartedAt across repeated moves", async () => {
+    const created = await (
+      await getWorkspace().app.request("/api/time-entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          description: "Repeated move",
+          startedAt: "2026-09-10T10:00:00.000Z",
+          endedAt: "2026-09-10T11:00:00.000Z",
+        }),
+      })
+    ).json();
+
+    const firstMove = await getWorkspace().app.request(
+      "/api/time-entries/move-to-next-period",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entryIds: [created.id] }),
+      },
+    );
+    expect(firstMove.status).toBe(200);
+    const afterFirst = (await firstMove.json()).entries[0];
+    expect(afterFirst.originalStartedAt).toBe(created.startedAt);
+
+    const secondMove = await getWorkspace().app.request(
+      "/api/time-entries/move-to-next-period",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entryIds: [created.id] }),
+      },
+    );
+    expect(secondMove.status).toBe(200);
+    const afterSecond = (await secondMove.json()).entries[0];
+    expect(afterSecond.originalStartedAt).toBe(created.startedAt);
+    expect(afterSecond.startedAt).not.toBe(afterFirst.startedAt);
+  });
+
+  it("rejects Undo and Move back with 409 once the entry is invoiced", async () => {
+    const client = await createClient(getWorkspace().app, "Invoiced Undo", 60);
+    const project = await createProject(
+      getWorkspace().app,
+      client.id,
+      "Invoiced Undo Project",
+    );
+    const created = await (
+      await getWorkspace().app.request("/api/time-entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: project.id,
+          description: "Will invoice after move",
+          startedAt: "2026-08-05T09:00:00.000Z",
+          endedAt: "2026-08-05T10:00:00.000Z",
+        }),
+      })
+    ).json();
+
+    const moveRes = await getWorkspace().app.request(
+      "/api/time-entries/move-to-next-period",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entryIds: [created.id] }),
+      },
+    );
+    expect(moveRes.status).toBe(200);
+    const moveBody = await moveRes.json();
+    const moved = moveBody.entries[0];
+
+    const invoice = await getWorkspace().pool.query<{ id: string }>(
+      `
+        INSERT INTO invoices (
+          workspace_id, client_id, invoice_number,
+          period_start, period_end, invoice_date, due_date,
+          total_amount, total_duration_minutes, status
+        )
+        VALUES ($1, $2, 'UND2026001', $3, $4,
+          $4, $4, 60, 60, 'issued')
+        RETURNING id
+      `,
+      [
+        DEFAULT_WORKSPACE_ID,
+        client.id,
+        moved.startedAt.slice(0, 10),
+        moved.startedAt.slice(0, 10),
+      ],
+    );
+    await getWorkspace().pool.query(
+      "UPDATE time_entries SET invoice_id = $1 WHERE id = $2",
+      [invoice.rows[0]!.id, created.id],
+    );
+
+    const undoRes = await getWorkspace().app.request(
+      "/api/time-entries/restore-dates",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entries: [
+            {
+              id: created.id,
+              startedAt: moveBody.moves[0].previousStartedAt,
+              endedAt: moveBody.moves[0].previousEndedAt,
+              originalStartedAt: moveBody.moves[0].previousOriginalStartedAt,
+            },
+          ],
+        }),
+      },
+    );
+    expect(undoRes.status).toBe(409);
+
+    const backRes = await getWorkspace().app.request(
+      "/api/time-entries/move-back",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entryIds: [created.id] }),
+      },
+    );
+    expect(backRes.status).toBe(409);
+  });
+
+  it("rolls back the whole batch when one entry cannot be moved", async () => {
+    const a = await (
+      await getWorkspace().app.request("/api/time-entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          description: "Batch A",
+          startedAt: "2026-06-10T08:00:00.000Z",
+          endedAt: "2026-06-10T09:00:00.000Z",
+        }),
+      })
+    ).json();
+    const b = await (
+      await getWorkspace().app.request("/api/time-entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          description: "Batch B",
+          startedAt: "2026-06-11T08:00:00.000Z",
+          endedAt: "2026-06-11T09:00:00.000Z",
+        }),
+      })
+    ).json();
+
+    const preview = await getWorkspace().app.request(
+      "/api/time-entries/move-to-next-period/preview",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entryIds: [a.id, b.id] }),
+      },
+    );
+    expect(preview.status).toBe(200);
+
+    await getWorkspace().pool.query(
+      "UPDATE time_entries SET ended_at = NULL WHERE id = $1",
+      [b.id],
+    );
+
+    const moveRes = await getWorkspace().app.request(
+      "/api/time-entries/move-to-next-period",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entryIds: [a.id, b.id] }),
+      },
+    );
+    expect(moveRes.status).toBe(409);
+
+    const listRes = await getWorkspace().app.request("/api/time-entries?limit=200");
+    const listBody = await listRes.json();
+    const entryA = listBody.entries.find((e: { id: string }) => e.id === a.id);
+    expect(entryA.startedAt).toBe(a.startedAt);
+    expect(entryA.originalStartedAt).toBeNull();
+  });
+
+  it("rejects restore-dates when endedAt is not after startedAt", async () => {
+    const created = await (
+      await getWorkspace().app.request("/api/time-entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          description: "Invalid restore range",
+          startedAt: "2026-05-01T10:00:00.000Z",
+          endedAt: "2026-05-01T11:00:00.000Z",
+        }),
+      })
+    ).json();
+
+    const restoreRes = await getWorkspace().app.request(
+      "/api/time-entries/restore-dates",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entries: [
+            {
+              id: created.id,
+              startedAt: "2026-05-01T12:00:00.000Z",
+              endedAt: "2026-05-01T11:00:00.000Z",
+              originalStartedAt: null,
+            },
+          ],
+        }),
+      },
+    );
+    expect(restoreRes.status).toBe(400);
+  });
 });

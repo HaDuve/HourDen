@@ -12,14 +12,16 @@ import { listClients } from "./db/clients.js";
 import { listInvoicesForMovePlanning } from "./db/invoices.js";
 import {
   applyBatchMoveToNextPeriod,
+  isApplyMoveAbort,
   listEntriesForMove,
   type AppliedMoveSnapshot,
   type MoveEntryPlanRow,
-} from "./db/time-entries.js";
+} from "./db/time-entry-moves.js";
 import { getWorkspaceCalendarTimezone } from "./db/workspaces.js";
 
 export type PlannedEntryMove = {
   id: string;
+  clientId: string | null;
   fromStartedAt: string;
   fromEndedAt: string;
   toStartedAt: string;
@@ -71,6 +73,15 @@ function billingCycleForClient(
   return cyclesByClientId.get(clientId) ?? null;
 }
 
+function periodsOverlap(
+  aFrom: string,
+  aTo: string,
+  bFrom: string,
+  bTo: string,
+): boolean {
+  return aFrom <= bTo && aTo >= bFrom;
+}
+
 function planOneEntry(
   entry: MoveEntryPlanRow,
   timeZone: string,
@@ -101,6 +112,7 @@ function planOneEntry(
   });
   return {
     id: entry.id,
+    clientId: entry.clientId,
     fromStartedAt: entry.startedAt,
     fromEndedAt: entry.endedAt,
     toStartedAt: shifted.startedAt,
@@ -168,7 +180,8 @@ export type MoveExecuteResult =
         | "not_found"
         | "running"
         | "invoiced"
-        | "invalid_ended_at";
+        | "invalid_ended_at"
+        | "target_period_invoiced";
       entryId?: string;
     };
 
@@ -182,18 +195,49 @@ export async function executeMoveToNextPeriod(
     return { ok: false, error: plan.error, entryId: plan.entryId };
   }
 
-  const applied = await applyBatchMoveToNextPeriod(
-    pool,
-    workspaceId,
-    plan.plans.map((item) => ({
-      id: item.id,
-      startedAt: item.toStartedAt,
-      endedAt: item.toEndedAt,
-      originalStartedAt: item.originalStartedAt,
-    })),
-  );
+  // Fresh invoice snapshot for plan→apply TOCTOU (target period invoiced after preview).
+  const invoices = await listInvoicesForMovePlanning(pool, workspaceId);
 
-  return { ok: true, moves: applied, plans: plan.plans };
+  try {
+    const applied = await applyBatchMoveToNextPeriod(
+      pool,
+      workspaceId,
+      plan.plans.map((item) => ({
+        id: item.id,
+        startedAt: item.toStartedAt,
+        endedAt: item.toEndedAt,
+        originalStartedAt: item.originalStartedAt,
+        targetPeriod: item.targetPeriod,
+        clientId: item.clientId,
+      })),
+      {
+        isTargetPeriodInvoiced: (clientId, targetPeriod) => {
+          if (!clientId) return false;
+          return invoices.some(
+            (invoice) =>
+              invoice.clientId === clientId &&
+              invoice.status !== "voided" &&
+              periodsOverlap(
+                targetPeriod.from,
+                targetPeriod.to,
+                invoice.periodStart,
+                invoice.periodEnd,
+              ),
+          );
+        },
+      },
+    );
+
+    return { ok: true, moves: applied, plans: plan.plans };
+  } catch (error) {
+    if (isApplyMoveAbort(error)) {
+      if (error.code === "target_period_invoiced") {
+        return { ok: false, error: "target_period_invoiced" };
+      }
+      return { ok: false, error: "invoiced" };
+    }
+    throw error;
+  }
 }
 
 export type MovePreviewResponse = {
