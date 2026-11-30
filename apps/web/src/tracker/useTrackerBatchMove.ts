@@ -1,6 +1,7 @@
 import type {
   PlannedOverflowSplit,
   SkippedInvoice,
+  SupportedLocale,
   TimeEntry,
 } from "@hourden/domain";
 import {
@@ -39,7 +40,7 @@ type UseTrackerBatchMoveOptions = {
   refreshEntries: () => Promise<void>;
   formatIsoDate: (isoDate: string) => string;
   formatDate: (date: Date) => string;
-  locale: string;
+  locale: SupportedLocale;
 };
 
 export function useTrackerBatchMove({
