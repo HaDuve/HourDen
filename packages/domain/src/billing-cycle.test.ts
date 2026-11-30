@@ -1,11 +1,37 @@
 import { describe, expect, it } from "vitest";
 import {
   calendarMonthPeriod,
+  referenceDateFromLocalDateKey,
   shiftBillingPeriod,
   suggestBillingPeriod,
+  suggestBillingPeriodForTimeZone,
   type BillingPeriod,
   type InvoicePeriodRef,
 } from "./billing-cycle.js";
+
+describe("suggestBillingPeriodForTimeZone", () => {
+  it("uses Workspace Calendar Timezone for null-cycle months when UTC and local date disagree", () => {
+    // 2026-06-30 22:00 UTC = 2026-07-01 00:00 in Europe/Berlin (CEST)
+    const now = new Date("2026-06-30T22:00:00.000Z");
+    expect(suggestBillingPeriodForTimeZone(null, [], "Europe/Berlin", now)).toEqual({
+      from: "2026-07-01",
+      to: "2026-07-31",
+    });
+    expect(suggestBillingPeriodForTimeZone(null, [], "UTC", now)).toEqual({
+      from: "2026-06-01",
+      to: "2026-06-30",
+    });
+  });
+});
+
+describe("referenceDateFromLocalDateKey", () => {
+  it("builds a Date whose local calendar matches the ISO date key", () => {
+    expect(calendarMonthPeriod(referenceDateFromLocalDateKey("2026-01-15"))).toEqual({
+      from: "2026-01-01",
+      to: "2026-01-31",
+    });
+  });
+});
 
 describe("suggestBillingPeriod", () => {
   it("defaults to the calendar month when the Client has no Billing Cycle", () => {

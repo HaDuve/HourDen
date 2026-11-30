@@ -733,11 +733,11 @@ export default function TrackerPage() {
           <Link
             to="/close-the-month"
             className="rounded-md border border-divider px-3 py-2 text-sm text-content no-underline hover:bg-surface-hover"
-            aria-label={t("tracker.unbilledThisMonthAria", {
+            aria-label={t("tracker.unbilledAria", {
               amount: formatCurrency(unbilled.totalAmount),
             })}
           >
-            <span className={metaTextClass}>{t("tracker.unbilledThisMonth")}</span>
+            <span className={metaTextClass}>{t("tracker.unbilled")}</span>
             <span className={`ml-2 ${numericValueClass} text-sm`}>
               {formatCurrency(unbilled.totalAmount)}
             </span>

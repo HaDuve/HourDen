@@ -1,5 +1,5 @@
 import {
-  suggestBillingPeriod,
+  suggestClientBillingPeriods,
   summarizeUnbilledAcrossClientPeriods,
   type CreateManualEntryInput,
   type StartTimerInput,
@@ -66,19 +66,19 @@ export function createTimeEntriesRouter(pool: Pool) {
       listInvoicesForMonthReadiness(pool, workspaceId),
     ]);
 
-    const periods = clients.map((client) => {
-      const period = suggestBillingPeriod(
-        client.billingCycle,
-        invoices
-          .filter((invoice) => invoice.clientId === client.id)
-          .map((invoice) => ({
-            periodStart: invoice.periodStart,
-            periodEnd: invoice.periodEnd,
-            status: invoice.status,
-          })),
-      );
-      return { clientId: client.id, from: period.from, to: period.to };
-    });
+    const periods = suggestClientBillingPeriods(
+      clients.map((client) => ({
+        id: client.id,
+        billingCycle: client.billingCycle,
+      })),
+      invoices.map((invoice) => ({
+        clientId: invoice.clientId,
+        periodStart: invoice.periodStart,
+        periodEnd: invoice.periodEnd,
+        status: invoice.status,
+      })),
+      timeZone,
+    );
 
     if (periods.length === 0) {
       return c.json({ totalAmount: 0, incompleteCount: 0 });

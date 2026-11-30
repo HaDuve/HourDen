@@ -136,6 +136,21 @@ describe("CloseTheMonthPage", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/invoices/month-readiness");
   });
 
+  it("does not show an unapplied calendar-month filter before the Operator chooses one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      createFetchMock(readinessResponse({ from: null, to: null })),
+    );
+
+    renderPage("/close-the-month");
+
+    await screen.findByText("Bandao");
+    expect(
+      screen.getByRole("button", { name: /filter by period/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/billing period/i)).not.toBeInTheDocument();
+  });
+
   it("fixes a missing Description inline and refreshes readiness", async () => {
     const fetchMock = createFetchMock();
     let call = 0;

@@ -226,8 +226,8 @@
     "dayRibbonResizeEnd": "Ende von {{description}} anpassen",
     "timerRunning": "Timer läuft — {{duration}}",
     "liveCounterWithEarnings": "{{duration}} · {{amount}}",
-    "unbilledThisMonth": "Offen",
-    "unbilledThisMonthAria": "Offen {{amount}}",
+    "unbilled": "Offen",
+    "unbilledAria": "Offen {{amount}}",
     "unbilledIncomplete": "{{count}} unvollständig",
     "addDescriptionWhenDone": "(Beschreibung nach Abschluss ergänzen)",
     "loading": "Einträge werden geladen…",
@@ -451,6 +451,7 @@
     "missingSender": "Rechnungsabsender ist nicht eingerichtet.",
     "fixInvoiceSender": "Rechnungsabsender einrichten",
     "previewInvoice": "Rechnungvorschau",
-    "openFromInvoices": "Monat abschließen"
+    "openFromInvoices": "Monat abschließen",
+    "filterByPeriod": "Zeitraum filtern"
   }
 }

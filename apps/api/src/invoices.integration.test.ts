@@ -2,12 +2,20 @@ import JSZip from "jszip";
 import { PDFParse } from "pdf-parse";
 import type { Pool } from "pg";
 import { expect, it } from "vitest";
-import { DEFAULT_WORKSPACE_ID } from "@hourden/domain";
+import {
+  calendarMonthPeriod,
+  DEFAULT_WORKSPACE_ID,
+  referenceDateFromLocalDateKey,
+  toLocalDateKey,
+} from "@hourden/domain";
 import { DEFAULT_INVOICE_OPERATOR } from "@hourden/domain/invoice-pdf";
 import { normalizeInvoicePdfText } from "@hourden/domain/invoice-pdf-snapshot";
 import type { InvoiceIssuanceSnapshot } from "@hourden/domain/invoice-issuance-snapshot";
 import { createApp } from "./app.js";
-import { workspaceRowToInvoiceOperator } from "./db/workspaces.js";
+import {
+  getWorkspaceCalendarTimezone,
+  workspaceRowToInvoiceOperator,
+} from "./db/workspaces.js";
 import { describeWithAuthenticatedWorkspace } from "./test/describe-with-live-api.js";
 
 async function expectedInvoiceOperator(pool: Pool) {
@@ -3660,14 +3668,23 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
         endedAt: "2026-10-27T11:00:00.000Z",
       }),
     });
+    const timeZone = await getWorkspaceCalendarTimezone(
+      getWorkspace().pool,
+      DEFAULT_WORKSPACE_ID,
+    );
+    const expectedCalendar = calendarMonthPeriod(
+      referenceDateFromLocalDateKey(toLocalDateKey(new Date(), timeZone)),
+    );
+    const midMonthDay = expectedCalendar.from.slice(0, 8) + "05";
+
     await app.request("/api/time-entries", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         projectId: calendarProject.id,
         description: "Calendar month work",
-        startedAt: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-05T10:00:00.000Z`,
-        endedAt: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-05T11:00:00.000Z`,
+        startedAt: `${midMonthDay}T10:00:00.000Z`,
+        endedAt: `${midMonthDay}T11:00:00.000Z`,
       }),
     });
 
@@ -3695,9 +3712,8 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
     });
 
     const calendarRow = body.clients.find((c) => c.clientId === calendar.id)!;
-    const now = new Date();
-    const calFrom = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
-    expect(calendarRow.from).toBe(calFrom);
+    expect(calendarRow.from).toBe(expectedCalendar.from);
+    expect(calendarRow.to).toBe(expectedCalendar.to);
     expect(calendarRow.billableCompleteCount).toBe(1);
   });
 });

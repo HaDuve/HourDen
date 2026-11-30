@@ -21,6 +21,7 @@ import {
   pageSubtitleClass,
   pageTitleClass,
   primaryButtonClass,
+  secondaryButtonClass,
 } from "./layout/ui-classes.js";
 import { useIsMobile } from "./layout/use-is-mobile.js";
 import { useLocaleFormat } from "./locale/use-locale-format.js";
@@ -132,6 +133,7 @@ export default function CloseTheMonthPage() {
   const [overrideRange, setOverrideRange] = useState<DateRange | null>(
     explicitRange,
   );
+  const [filterEditing, setFilterEditing] = useState(explicitRange != null);
   const [filterRange, setFilterRange] = useState<DateRange>(
     explicitRange ?? currentMonthRange(),
   );
@@ -164,15 +166,28 @@ export default function CloseTheMonthPage() {
       </header>
 
       <div className="mb-8">
-        <DateRangeFilter
-          from={filterRange.from}
-          to={filterRange.to}
-          periodLabel={t("invoices.billingPeriod")}
-          onChange={(next) => {
-            setFilterRange(next);
-            setOverrideRange(next);
-          }}
-        />
+        {filterEditing || overrideRange != null ? (
+          <DateRangeFilter
+            from={filterRange.from}
+            to={filterRange.to}
+            periodLabel={t("invoices.billingPeriod")}
+            onChange={(next) => {
+              setFilterRange(next);
+              setOverrideRange(next);
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => {
+              setFilterEditing(true);
+              setFilterRange(currentMonthRange());
+            }}
+          >
+            {t("closeTheMonth.filterByPeriod")}
+          </button>
+        )}
       </div>
 
       {error ? <p className={`mb-6 ${errorBannerClass}`}>{error}</p> : null}

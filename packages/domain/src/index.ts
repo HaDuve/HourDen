@@ -17,14 +17,19 @@ export type {
 export type {
   BillingCycle,
   BillingPeriod,
+  ClientBillingCycleInput,
+  ClientInvoicePeriodRef,
   InvoicePeriodRef,
 } from "./billing-cycle.js";
 export {
   calendarMonthPeriod,
   nextBillingPeriod,
   previousBillingPeriod,
+  referenceDateFromLocalDateKey,
   shiftBillingPeriod,
   suggestBillingPeriod,
+  suggestBillingPeriodForTimeZone,
+  suggestClientBillingPeriods,
 } from "./billing-cycle.js";
 export type {
   Project,

@@ -10,7 +10,7 @@ import {
   isValidPrefixedInvoiceNumber,
   isValidAnyInvoiceNumber,
   normalizeInvoicePrefix,
-  suggestBillingPeriod,
+  suggestClientBillingPeriods,
   summarizeMonthReadiness,
 } from "@hourden/domain";
 import { Hono } from "hono";
@@ -581,19 +581,27 @@ export function createInvoicesRouter(pool: Pool) {
       getWorkspaceInvoiceSenderStatus(pool, workspaceId),
     ]);
 
-    const readinessClients = clients.map((client) => {
-      const period =
-        range ??
-        suggestBillingPeriod(
-          client.billingCycle,
-          invoices
-            .filter((invoice) => invoice.clientId === client.id)
-            .map((invoice) => ({
-              periodStart: invoice.periodStart,
-              periodEnd: invoice.periodEnd,
-              status: invoice.status,
-            })),
+    const suggestedPeriods = range
+      ? null
+      : suggestClientBillingPeriods(
+          clients.map((client) => ({
+            id: client.id,
+            billingCycle: client.billingCycle,
+          })),
+          invoices.map((invoice) => ({
+            clientId: invoice.clientId,
+            periodStart: invoice.periodStart,
+            periodEnd: invoice.periodEnd,
+            status: invoice.status,
+          })),
+          timeZone,
         );
+    const periodByClientId = new Map(
+      (suggestedPeriods ?? []).map((period) => [period.clientId, period]),
+    );
+
+    const readinessClients = clients.map((client) => {
+      const period = range ?? periodByClientId.get(client.id)!;
       return {
         id: client.id,
         name: client.name,
