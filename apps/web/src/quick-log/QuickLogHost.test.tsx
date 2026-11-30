@@ -46,6 +46,7 @@ const clients: Client[] = [
     invoiceEmailSubject: null,
     invoiceEmailBody: null,
     billingCycle: null,
+    monthlyHourCap: null,
   },
   {
     id: "client-hannah",
@@ -61,6 +62,7 @@ const clients: Client[] = [
     invoiceEmailSubject: null,
     invoiceEmailBody: null,
     billingCycle: null,
+    monthlyHourCap: null,
   },
 ];
 

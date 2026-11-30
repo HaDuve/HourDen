@@ -528,6 +528,7 @@ export type MonthReadinessEntryRecord = {
   startedAt: string;
   endedAt: string | null;
   amount: number | null;
+  billable: boolean;
   billableComplete: boolean;
   invoiced: boolean;
   description: string | null;
@@ -574,6 +575,7 @@ export async function listMonthReadinessEntriesForRange(
       startedAt: entry.startedAt,
       endedAt: entry.endedAt,
       amount: entry.amount,
+      billable: entry.billable,
       billableComplete: entry.billableComplete,
       invoiced: entry.invoiced,
       description: entry.description,

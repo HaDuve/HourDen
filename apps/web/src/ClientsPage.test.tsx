@@ -211,6 +211,163 @@ describe("ClientsPage", () => {
     );
   });
 
+  it("saves a Monthly Hour Cap on create", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ clients: [] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          id: "c0000000-0000-4000-8000-000000000099",
+          name: "Bandao",
+          defaultRate: 60,
+          monthlyHourCap: 40.5,
+          legalName: null,
+          addressLine1: null,
+          addressLine2: null,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          clients: [
+            {
+              id: "c0000000-0000-4000-8000-000000000099",
+              name: "Bandao",
+              defaultRate: 60,
+              monthlyHourCap: 40.5,
+              legalName: null,
+              addressLine1: null,
+              addressLine2: null,
+            },
+          ],
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderClientsPage();
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: /new client/i }),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /new client/i }));
+    fireEvent.change(screen.getByLabelText(/^name$/i), {
+      target: { value: "Bandao" },
+    });
+    fireEvent.change(screen.getByLabelText(/default rate/i), {
+      target: { value: "60" },
+    });
+    fireEvent.change(screen.getByLabelText(/monthly hour cap/i), {
+      target: { value: "40.5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Bandao")).toBeInTheDocument();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/clients",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.stringContaining('"monthlyHourCap":40.5'),
+      }),
+    );
+  });
+
+  it("rejects a non-positive Monthly Hour Cap before save", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ clients: [] }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderClientsPage();
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: /new client/i }),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /new client/i }));
+    fireEvent.change(screen.getByLabelText(/^name$/i), {
+      target: { value: "Bandao" },
+    });
+    fireEvent.change(screen.getByLabelText(/default rate/i), {
+      target: { value: "60" },
+    });
+    fireEvent.change(screen.getByLabelText(/monthly hour cap/i), {
+      target: { value: "0" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Monthly hour cap must be a positive number/i),
+      ).toBeInTheDocument();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves a Monthly Hour Cap on edit", async () => {
+    const client = {
+      id: "c0000000-0000-4000-8000-000000000001",
+      name: "Bandao",
+      defaultRate: 60,
+      monthlyHourCap: null as number | null,
+      legalName: null,
+      addressLine1: null,
+      addressLine2: null,
+    };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ clients: [client] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          ...client,
+          monthlyHourCap: 40,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          clients: [{ ...client, monthlyHourCap: 40 }],
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderClientsPage();
+    await waitFor(() => {
+      expect(screen.getByText("Bandao")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^edit$/i }));
+    fireEvent.change(screen.getByLabelText(/monthly hour cap/i), {
+      target: { value: "40" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        `/api/clients/${client.id}`,
+        expect.objectContaining({
+          method: "PATCH",
+          body: expect.stringContaining('"monthlyHourCap":40'),
+        }),
+      );
+    });
+  });
+
   it("edits a Client through the form", async () => {
     const client = {
       id: "c0000000-0000-4000-8000-000000000001",

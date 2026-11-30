@@ -87,6 +87,45 @@ describe("CloseTheMonthPage", () => {
     expect(document.querySelector("svg")).toBeNull();
   });
 
+  it("shows an over-cap warning when Monthly Hour Cap is exceeded", async () => {
+    vi.stubGlobal(
+      "fetch",
+      createFetchMock(
+        readinessResponse({
+          clients: [
+            {
+              clientId: bandaoId,
+              clientName: "Bandao",
+              from: "2026-10-01",
+              to: "2026-10-31",
+              billableCompleteCount: 2,
+              stoppedEntryCount: 2,
+              unbilledAmount: 170,
+              invoiceStatus: "none",
+              missingRecipient: false,
+              incompleteEntries: [],
+              monthlyHourCap: 40,
+              trackedHours: 46.5,
+              overCapByHours: 6.5,
+            },
+          ],
+        }),
+      ),
+    );
+
+    renderPage();
+
+    expect(
+      await screen.findByText(/Over cap by 6\.5 h \(46\.5 \/ 40 h\)/i),
+    ).toBeInTheDocument();
+  });
+
+  it("hides over-cap warning when under cap or uncapped", async () => {
+    renderPage();
+    await screen.findByText("Bandao");
+    expect(screen.queryByText(/Over cap by/i)).not.toBeInTheDocument();
+  });
+
   it("shows each Client Billing Period and deep-links Preview with it", async () => {
     vi.stubGlobal(
       "fetch",

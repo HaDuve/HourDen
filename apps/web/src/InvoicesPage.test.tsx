@@ -156,7 +156,15 @@ function clientsFetchMock(clients: unknown[]) {
   });
 }
 
-function previewPdfResponse(invoiceNumber: string, invoicePrefix = "BAN") {
+function previewPdfResponse(
+  invoiceNumber: string,
+  invoicePrefix = "BAN",
+  overCap?: {
+    overCapByHours: number;
+    trackedHours: number;
+    monthlyHourCap: number;
+  },
+) {
   return new Response(new Blob(["%PDF-preview"], { type: "application/pdf" }), {
     status: 200,
     headers: {
@@ -167,6 +175,11 @@ function previewPdfResponse(invoiceNumber: string, invoicePrefix = "BAN") {
       "X-Invoice-Number-Exists": "false",
       "Content-Disposition":
         'attachment; filename="BAN2026001_30_06_26_Invoice_Hannes_Duve_BANDAO.pdf"',
+      ...(overCap
+        ? {
+            "X-Over-Cap-Warning": JSON.stringify(overCap),
+          }
+        : {}),
     },
   });
 }
@@ -320,6 +333,33 @@ describe("InvoicesPage", () => {
     expect(screen.getByLabelText(/^invoice prefix$/i)).toBeVisible();
     expect(screen.getByLabelText(/^invoice number$/i)).toHaveValue("BAN2026001");
     expect(screen.getByLabelText(/^invoice prefix$/i)).toHaveValue("BAN");
+  });
+
+  it("shows an over-cap warning banner when preview reports over-cap hours", async () => {
+    const fetchMock = createInvoicesPageFetchMock([bandaoClient], (url, init) => {
+      if (url === "/api/invoices/preview" && init?.method === "POST") {
+        return Promise.resolve(
+          previewPdfResponse("BAN2026001", "BAN", {
+            overCapByHours: 6.5,
+            trackedHours: 46.5,
+            monthlyHourCap: 40,
+          }),
+        );
+      }
+      return undefined;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderInvoicesPage();
+
+    await waitForClientReady("Bandao", bandaoClient.id);
+    await waitForAutoPreview();
+
+    expect(
+      within(previewRegion()).getByText(
+        /Over Monthly Hour Cap by 6\.5 h \(46\.5 \/ 40 h\)/i,
+      ),
+    ).toBeInTheDocument();
   });
 
   it("re-runs preview when an advanced setting changes inside the disclosure", async () => {

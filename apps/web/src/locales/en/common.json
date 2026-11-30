@@ -144,6 +144,7 @@
     "selectClientBeforePreview": "Select a Client before previewing",
     "previewFailed": "Failed to preview invoice",
     "previewRetry": "Retry",
+    "overCapWarning": "Over Monthly Hour Cap by {{over}} h ({{tracked}} / {{cap}} h)",
     "selectClientBeforeIssue": "Select a Client before issuing",
     "setupInvoiceSenderBeforeIssue": "Set up your Invoice Sender before issuing",
     "chooseNumberingStrategy": "Choose how future invoices should be numbered",
@@ -353,6 +354,7 @@
     "empty": "No clients yet. Create your first client to start tracking billable work.",
     "name": "Name",
     "defaultRate": "Default rate (€/h)",
+    "monthlyHourCap": "Monthly hour cap (optional)",
     "recipientOptional": "Recipient (optional)",
     "legalName": "Legal name",
     "addressLine1": "Address line 1",
@@ -370,6 +372,7 @@
     "deleteBody": "This will permanently delete {{name}}.",
     "loadFailed": "Failed to load clients",
     "editClientNotFound": "That client could not be found. It may have been deleted.",
+    "invalidMonthlyHourCap": "Monthly hour cap must be a positive number.",
     "saveFailed": "Failed to save client",
     "deleteFailed": "Failed to delete client"
   },
@@ -478,6 +481,7 @@
     "fixInvoiceSender": "Set up Invoice Sender",
     "previewInvoice": "Preview invoice",
     "openFromInvoices": "Close the Month",
-    "filterByPeriod": "Filter by period"
+    "filterByPeriod": "Filter by period",
+    "overCap": "Over cap by {{over}} h ({{tracked}} / {{cap}} h)"
   }
 }

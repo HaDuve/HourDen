@@ -31,6 +31,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-10-05T10:00:00.000Z",
             endedAt: "2026-10-05T11:00:00.000Z",
             amount: 85,
+            billable: true,
             billableComplete: true,
             invoiced: false,
             description: "Dev",
@@ -41,6 +42,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-10-06T10:00:00.000Z",
             endedAt: "2026-10-06T11:00:00.000Z",
             amount: null,
+            billable: true,
             billableComplete: false,
             invoiced: false,
             description: null,
@@ -51,6 +53,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-10-07T10:00:00.000Z",
             endedAt: "2026-10-07T12:00:00.000Z",
             amount: 200,
+            billable: true,
             billableComplete: true,
             invoiced: false,
             description: "Coaching",
@@ -139,6 +142,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-10-01T10:00:00.000Z",
             endedAt: "2026-10-01T11:00:00.000Z",
             amount: 50,
+            billable: true,
             billableComplete: true,
             invoiced: false,
             description: "A",
@@ -149,6 +153,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-10-02T10:00:00.000Z",
             endedAt: "2026-10-02T11:00:00.000Z",
             amount: 60,
+            billable: true,
             billableComplete: true,
             invoiced: true,
             description: "B",
@@ -159,6 +164,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-10-03T10:00:00.000Z",
             endedAt: "2026-10-03T11:00:00.000Z",
             amount: 70,
+            billable: true,
             billableComplete: true,
             invoiced: false,
             description: "C",
@@ -197,6 +203,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-10-05T10:00:00.000Z",
             endedAt: "2026-10-05T11:00:00.000Z",
             amount: 85,
+            billable: true,
             billableComplete: true,
             invoiced: true,
             description: "Dev",
@@ -207,6 +214,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-10-06T10:00:00.000Z",
             endedAt: "2026-10-06T11:00:00.000Z",
             amount: null,
+            billable: true,
             billableComplete: false,
             invoiced: false,
             description: null,
@@ -240,6 +248,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-10-05T10:00:00.000Z",
             endedAt: "2026-10-05T11:00:00.000Z",
             amount: 85,
+            billable: true,
             billableComplete: true,
             invoiced: false,
             description: "In",
@@ -250,6 +259,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-09-15T10:00:00.000Z",
             endedAt: "2026-09-15T11:00:00.000Z",
             amount: 85,
+            billable: true,
             billableComplete: true,
             invoiced: false,
             description: "Out",
@@ -260,6 +270,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-10-20T10:00:00.000Z",
             endedAt: null,
             amount: null,
+            billable: true,
             billableComplete: false,
             invoiced: false,
             description: "Running",
@@ -293,6 +304,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-10-27T10:00:00.000Z",
             endedAt: "2026-10-27T11:00:00.000Z",
             amount: 85,
+            billable: true,
             billableComplete: true,
             invoiced: false,
             description: "October day",
@@ -303,6 +315,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-11-10T10:00:00.000Z",
             endedAt: "2026-11-10T11:00:00.000Z",
             amount: 85,
+            billable: true,
             billableComplete: true,
             invoiced: false,
             description: "November day",
@@ -313,6 +326,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-10-20T10:00:00.000Z",
             endedAt: "2026-10-20T11:00:00.000Z",
             amount: 85,
+            billable: true,
             billableComplete: true,
             invoiced: false,
             description: "Before period",
@@ -348,6 +362,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-11-01T10:00:00.000Z",
             endedAt: "2026-11-01T11:00:00.000Z",
             amount: 85,
+            billable: true,
             billableComplete: true,
             invoiced: true,
             description: "Dev",
@@ -391,6 +406,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-11-01T10:00:00.000Z",
             endedAt: "2026-11-01T11:00:00.000Z",
             amount: 85,
+            billable: true,
             billableComplete: true,
             invoiced: false,
             description: "Dev",
@@ -431,6 +447,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-10-27T10:00:00.000Z",
             endedAt: "2026-10-27T11:00:00.000Z",
             amount: 85,
+            billable: true,
             billableComplete: true,
             invoiced: false,
             description: "Sliding Oct",
@@ -441,6 +458,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-11-05T10:00:00.000Z",
             endedAt: "2026-11-05T11:00:00.000Z",
             amount: 100,
+            billable: true,
             billableComplete: true,
             invoiced: false,
             description: "Calendar Nov",
@@ -451,6 +469,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-10-27T10:00:00.000Z",
             endedAt: "2026-10-27T11:00:00.000Z",
             amount: 100,
+            billable: true,
             billableComplete: true,
             invoiced: false,
             description: "Outside Hannah calendar month",
@@ -505,6 +524,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-11-01T10:00:00.000Z",
             endedAt: "2026-11-01T11:00:00.000Z",
             amount: 85,
+            billable: true,
             billableComplete: true,
             invoiced: true,
             description: "A",
@@ -515,6 +535,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-11-05T10:00:00.000Z",
             endedAt: "2026-11-05T11:00:00.000Z",
             amount: 100,
+            billable: true,
             billableComplete: true,
             invoiced: true,
             description: "B",
@@ -553,6 +574,7 @@ describe("summarizeMonthReadiness", () => {
             startedAt: "2026-10-05T10:00:00.000Z",
             endedAt: "2026-10-05T11:00:00.000Z",
             amount: null,
+            billable: true,
             billableComplete: true,
             invoiced: false,
             description: "Orphan",
@@ -568,5 +590,125 @@ describe("summarizeMonthReadiness", () => {
     expect(summary.clients).toEqual([]);
     expect(summary.invoiceSenderConfigured).toBe(false);
     expect(summary.monthClosed).toBe(true);
+  });
+
+  it("reports over-cap hours from billable tracked time against the Monthly Hour Cap", () => {
+    const capped = { ...bandao, monthlyHourCap: 3 };
+    const summary = summarizeMonthReadiness(
+      {
+        entries: [
+          {
+            id: "complete",
+            clientId: bandao.id,
+            startedAt: "2026-10-05T08:00:00.000Z",
+            endedAt: "2026-10-05T12:00:00.000Z",
+            amount: 240,
+            billable: true,
+            billableComplete: true,
+            invoiced: false,
+            description: "Dev",
+          },
+          {
+            id: "missing-desc",
+            clientId: bandao.id,
+            startedAt: "2026-10-06T08:00:00.000Z",
+            endedAt: "2026-10-06T10:30:00.000Z",
+            amount: null,
+            billable: true,
+            billableComplete: false,
+            invoiced: false,
+            description: null,
+          },
+          {
+            id: "non-billable",
+            clientId: bandao.id,
+            startedAt: "2026-10-07T08:00:00.000Z",
+            endedAt: "2026-10-07T18:00:00.000Z",
+            amount: null,
+            billable: false,
+            billableComplete: false,
+            invoiced: false,
+            description: "Internal",
+          },
+          {
+            id: "running",
+            clientId: bandao.id,
+            startedAt: "2026-10-08T08:00:00.000Z",
+            endedAt: null,
+            amount: null,
+            billable: true,
+            billableComplete: false,
+            invoiced: false,
+            description: null,
+          },
+        ],
+        clients: [capped],
+        invoices: [],
+        invoiceSenderConfigured: true,
+      },
+      { timeZone },
+    );
+
+    expect(summary.clients[0]).toMatchObject({
+      monthlyHourCap: 3,
+      trackedHours: 6.5,
+      overCapByHours: 3.5,
+    });
+  });
+
+  it("omits over-cap fields when the Client has no Monthly Hour Cap or is under cap", () => {
+    const uncapped = summarizeMonthReadiness(
+      {
+        entries: [
+          {
+            id: "e1",
+            clientId: bandao.id,
+            startedAt: "2026-10-05T08:00:00.000Z",
+            endedAt: "2026-10-05T18:00:00.000Z",
+            amount: 600,
+            billable: true,
+            billableComplete: true,
+            invoiced: false,
+            description: "Dev",
+          },
+        ],
+        clients: [bandao],
+        invoices: [],
+        invoiceSenderConfigured: true,
+      },
+      { timeZone },
+    );
+    expect(uncapped.clients[0]).toMatchObject({
+      monthlyHourCap: null,
+      trackedHours: null,
+      overCapByHours: null,
+    });
+
+    const under = summarizeMonthReadiness(
+      {
+        entries: [
+          {
+            id: "e1",
+            clientId: bandao.id,
+            startedAt: "2026-10-05T08:00:00.000Z",
+            endedAt: "2026-10-05T12:00:00.000Z",
+            amount: 240,
+            billable: true,
+            billableComplete: true,
+            invoiced: false,
+            description: "Dev",
+          },
+        ],
+        clients: [{ ...bandao, monthlyHourCap: 10 }],
+        invoices: [],
+        invoiceSenderConfigured: true,
+      },
+      { timeZone },
+    );
+    expect(under.clients[0]).toMatchObject({
+      monthlyHourCap: 10,
+      trackedHours: 4,
+      overCapByHours: null,
+    });
   });
 });

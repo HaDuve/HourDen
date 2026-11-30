@@ -250,6 +250,11 @@ export default function InvoicesPage() {
   const [loading, setLoading] = useState(true);
   const [alert, setAlert] = useState<InvoiceAlert | null>(null);
   const [previewAlert, setPreviewAlert] = useState<InvoiceAlert | null>(null);
+  const [overCapWarning, setOverCapWarning] = useState<{
+    overCapByHours: number;
+    trackedHours: number;
+    monthlyHourCap: number;
+  } | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [issuing, setIssuing] = useState(false);
   const [invoiceNumber, setInvoiceNumber] = useState<string | null>(null);
@@ -353,6 +358,7 @@ export default function InvoicesPage() {
   const clearPreview = useCallback(() => {
     clearPreviewBlob();
     setPreviewAlert(null);
+    setOverCapWarning(null);
     setInvoiceNumber(null);
     setInvoicePrefix(null);
     setSuggestedInvoiceNumber(null);
@@ -365,6 +371,7 @@ export default function InvoicesPage() {
 
   const clearPreviewResult = useCallback(() => {
     clearPreviewBlob();
+    setOverCapWarning(null);
     setInvoiceNumber(null);
     setInvoicePrefix(null);
     setSuggestedInvoiceNumber(null);
@@ -610,6 +617,34 @@ export default function InvoicesPage() {
           );
         const exists =
           res.headers.get("X-Invoice-Number-Exists") === "true";
+        const overCapRaw = res.headers.get("X-Over-Cap-Warning");
+        let nextOverCap: {
+          overCapByHours: number;
+          trackedHours: number;
+          monthlyHourCap: number;
+        } | null = null;
+        if (overCapRaw) {
+          try {
+            const parsed = JSON.parse(overCapRaw) as {
+              overCapByHours?: unknown;
+              trackedHours?: unknown;
+              monthlyHourCap?: unknown;
+            };
+            if (
+              typeof parsed.overCapByHours === "number" &&
+              typeof parsed.trackedHours === "number" &&
+              typeof parsed.monthlyHourCap === "number"
+            ) {
+              nextOverCap = {
+                overCapByHours: parsed.overCapByHours,
+                trackedHours: parsed.trackedHours,
+                monthlyHourCap: parsed.monthlyHourCap,
+              };
+            }
+          } catch {
+            nextOverCap = null;
+          }
+        }
 
         const blob = await res.blob();
         if (requestId !== previewRequestIdRef.current) {
@@ -626,6 +661,7 @@ export default function InvoicesPage() {
         previewBlobRef.current = blob;
         previewFilenameRef.current = filename;
         setPreviewUrl(url);
+        setOverCapWarning(nextOverCap);
         setInvoiceNumber(nextInvoiceNumber);
         setInvoicePrefix(nextPrefix);
         setSuggestedInvoiceNumber(nextSuggested);
@@ -1198,6 +1234,7 @@ export default function InvoicesPage() {
         previewing={previewing}
         previewUrl={previewUrl}
         previewAlert={previewAlert}
+        overCapWarning={overCapWarning}
         previewIframeSrc={previewIframeSrc}
         buttonClass={secondaryButtonClass}
         onDownload={handleDownloadPreview}

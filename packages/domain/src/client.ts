@@ -15,6 +15,8 @@ export type Client = {
   invoiceEmailBody: string | null;
   /** Last issued Billing Period; null = calendar-month default. */
   billingCycle: BillingCycle;
+  /** Optional hours-per-Billing-Period cap; null = no cap. */
+  monthlyHourCap: number | null;
 };
 
 export type CreateClientInput = {
@@ -23,6 +25,7 @@ export type CreateClientInput = {
   legalName?: string | null;
   addressLine1?: string | null;
   addressLine2?: string | null;
+  monthlyHourCap?: number | null;
 };
 
 export type UpdateClientInput = {
@@ -35,4 +38,5 @@ export type UpdateClientInput = {
   emailGreetingName?: string | null;
   invoiceEmailSubject?: string | null;
   invoiceEmailBody?: string | null;
+  monthlyHourCap?: number | null;
 };

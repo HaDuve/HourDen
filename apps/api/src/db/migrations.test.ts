@@ -148,4 +148,11 @@ describe("migration definitions", () => {
     expect(migration?.sql).toContain("users");
     expect(migration?.sql).toMatch(/CHECK.*en.*de/s);
   });
+
+  it("adds a nullable Monthly Hour Cap on clients", () => {
+    const migration = MIGRATIONS.find((m) => m.id === "019_client_monthly_hour_cap");
+    expect(migration).toBeDefined();
+    expect(migration?.sql).toContain("monthly_hour_cap");
+    expect(migration?.sql).toContain("CHECK");
+  });
 });

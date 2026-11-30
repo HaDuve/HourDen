@@ -163,6 +163,12 @@ export {
   type MonthReadinessSummary,
 } from "./month-readiness.js";
 export {
+  computeMonthlyHourCapStatus,
+  sumBillableTrackedHours,
+  type BillableDurationEntry,
+  type MonthlyHourCapStatus,
+} from "./monthly-hour-cap.js";
+export {
   parseQuickLog,
   type QuickLogMissing,
   type QuickLogNavigateDestination,

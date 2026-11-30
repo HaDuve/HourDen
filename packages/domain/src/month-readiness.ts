@@ -1,4 +1,5 @@
 import { toLocalDateKey } from "./clockify-csv.js";
+import { computeMonthlyHourCapStatus } from "./monthly-hour-cap.js";
 
 export type MonthReadinessEntry = {
   id: string;
@@ -6,6 +7,7 @@ export type MonthReadinessEntry = {
   startedAt: string;
   endedAt: string | null;
   amount: number | null;
+  billable: boolean;
   billableComplete: boolean;
   invoiced: boolean;
   description: string | null;
@@ -18,6 +20,8 @@ export type MonthReadinessClient = {
   /** Suggested or override Billing Period for this Client. */
   from: string;
   to: string;
+  /** Optional hours-per-Billing-Period cap; null/omitted = no cap. */
+  monthlyHourCap?: number | null;
 };
 
 export type MonthReadinessInvoice = {
@@ -44,6 +48,9 @@ export type ClientMonthReadiness = {
   invoiceStatus: "none" | "issued" | "sent";
   incompleteEntries: IncompleteReadinessEntry[];
   missingRecipient: boolean;
+  monthlyHourCap: number | null;
+  trackedHours: number | null;
+  overCapByHours: number | null;
 };
 
 export type MonthReadinessSummary = {
@@ -118,6 +125,11 @@ export function summarizeMonthReadiness(
     stoppedEntryCount: number;
     unbilledAmount: number;
     incompleteEntries: IncompleteReadinessEntry[];
+    hourCapEntries: {
+      startedAt: string;
+      endedAt: string | null;
+      billable: boolean;
+    }[];
   };
 
   const byClient = new Map<string, Acc>();
@@ -140,9 +152,16 @@ export function summarizeMonthReadiness(
         stoppedEntryCount: 0,
         unbilledAmount: 0,
         incompleteEntries: [],
+        hourCapEntries: [],
       };
       byClient.set(entry.clientId, acc);
     }
+
+    acc.hourCapEntries.push({
+      startedAt: entry.startedAt,
+      endedAt: entry.endedAt,
+      billable: entry.billable,
+    });
 
     acc.stoppedEntryCount += 1;
 
@@ -166,6 +185,8 @@ export function summarizeMonthReadiness(
   const clients: ClientMonthReadiness[] = [...byClient.entries()].map(
     ([clientId, acc]) => {
       const client = clientById.get(clientId)!;
+      const cap = client.monthlyHourCap ?? null;
+      const hourCap = computeMonthlyHourCapStatus(cap, acc.hourCapEntries);
       return {
         clientId,
         clientName: client.name,
@@ -182,6 +203,9 @@ export function summarizeMonthReadiness(
         ),
         incompleteEntries: acc.incompleteEntries,
         missingRecipient: !client.hasRecipient,
+        monthlyHourCap: hourCap?.monthlyHourCap ?? null,
+        trackedHours: hourCap?.trackedHours ?? null,
+        overCapByHours: hourCap?.overCapByHours ?? null,
       };
     },
   );

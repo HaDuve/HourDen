@@ -269,4 +269,12 @@ export const MIGRATIONS: Migration[] = [
         ADD COLUMN IF NOT EXISTS original_started_at timestamptz;
     `,
   },
+  {
+    id: "019_client_monthly_hour_cap",
+    sql: `
+      ALTER TABLE clients
+        ADD COLUMN IF NOT EXISTS monthly_hour_cap numeric
+          CHECK (monthly_hour_cap IS NULL OR monthly_hour_cap > 0);
+    `,
+  },
 ] as const;

@@ -3716,4 +3716,165 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
     expect(calendarRow.to).toBe(expectedCalendar.to);
     expect(calendarRow.billableCompleteCount).toBe(1);
   });
+
+  it("reports over-cap hours on month-readiness for a Client Monthly Hour Cap", async () => {
+    const { app } = getWorkspace();
+    const bandao = await createClient(app, {
+      name: "Bandao",
+      legalName: "BANDAO Guidance GmbH",
+      addressLine1: "Schloßbergstraße 1",
+      addressLine2: "82319 Starnberg",
+    });
+    await app.request(`/api/clients/${bandao.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ monthlyHourCap: 3 }),
+    });
+    const ondojo = await createProject(app, bandao.id, "Ondojo");
+
+    await app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: ondojo.id,
+        description: "Dev",
+        startedAt: "2026-10-05T08:00:00.000Z",
+        endedAt: "2026-10-05T12:00:00.000Z",
+      }),
+    });
+    await app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: ondojo.id,
+        description: "",
+        startedAt: "2026-10-06T08:00:00.000Z",
+        endedAt: "2026-10-06T10:30:00.000Z",
+      }),
+    });
+
+    const res = await app.request(
+      "/api/invoices/month-readiness?from=2026-10-01&to=2026-10-31",
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      clients: Array<{
+        clientId: string;
+        monthlyHourCap: number | null;
+        trackedHours: number | null;
+        overCapByHours: number | null;
+      }>;
+    };
+
+    expect(body.clients[0]).toMatchObject({
+      clientId: bandao.id,
+      monthlyHourCap: 3,
+      trackedHours: 6.5,
+      overCapByHours: 3.5,
+    });
+  });
+
+  it("preview emits X-Over-Cap-Warning when over cap and omits when under, at, or uncapped", async () => {
+    const { app } = getWorkspace();
+    const bandao = await createClient(app, {
+      name: "Bandao",
+      legalName: "BANDAO Guidance GmbH",
+      addressLine1: "Schloßbergstraße 1",
+      addressLine2: "82319 Starnberg",
+    });
+    await app.request(`/api/clients/${bandao.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ monthlyHourCap: 3 }),
+    });
+    const ondojo = await createProject(app, bandao.id, "Ondojo");
+
+    await app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: ondojo.id,
+        description: "Dev",
+        startedAt: "2026-10-05T08:00:00.000Z",
+        endedAt: "2026-10-05T12:00:00.000Z",
+      }),
+    });
+    await app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: ondojo.id,
+        description: "More",
+        startedAt: "2026-10-06T08:00:00.000Z",
+        endedAt: "2026-10-06T10:30:00.000Z",
+      }),
+    });
+
+    const overPreview = await app.request("/api/invoices/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: bandao.id,
+        from: "2026-10-01",
+        to: "2026-10-31",
+      }),
+    });
+    expect(overPreview.status).toBe(200);
+    expect(JSON.parse(overPreview.headers.get("X-Over-Cap-Warning")!)).toEqual({
+      monthlyHourCap: 3,
+      trackedHours: 6.5,
+      overCapByHours: 3.5,
+    });
+
+    await app.request(`/api/clients/${bandao.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ monthlyHourCap: 6.5 }),
+    });
+    const atCapPreview = await app.request("/api/invoices/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: bandao.id,
+        from: "2026-10-01",
+        to: "2026-10-31",
+      }),
+    });
+    expect(atCapPreview.status).toBe(200);
+    expect(atCapPreview.headers.get("X-Over-Cap-Warning")).toBeNull();
+
+    await app.request(`/api/clients/${bandao.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ monthlyHourCap: 10 }),
+    });
+    const underPreview = await app.request("/api/invoices/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: bandao.id,
+        from: "2026-10-01",
+        to: "2026-10-31",
+      }),
+    });
+    expect(underPreview.status).toBe(200);
+    expect(underPreview.headers.get("X-Over-Cap-Warning")).toBeNull();
+
+    await app.request(`/api/clients/${bandao.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ monthlyHourCap: null }),
+    });
+    const uncappedPreview = await app.request("/api/invoices/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: bandao.id,
+        from: "2026-10-01",
+        to: "2026-10-31",
+      }),
+    });
+    expect(uncappedPreview.status).toBe(200);
+    expect(uncappedPreview.headers.get("X-Over-Cap-Warning")).toBeNull();
+  });
 });

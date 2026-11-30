@@ -5,6 +5,7 @@ import {
 import type { InvoiceIssuanceSnapshot } from "@hourden/domain/invoice-issuance-snapshot";
 import type { GroupedReportLine, InvoiceBlockerCode, InvoiceNumberingStrategy } from "@hourden/domain";
 import {
+  computeMonthlyHourCapStatus,
   isValidInvoiceNumber,
   isValidInvoicePrefix,
   isValidPrefixedInvoiceNumber,
@@ -74,6 +75,7 @@ type InvoiceClient = {
   addressLine2: string;
   invoicePrefix: string | null;
   invoiceNumberSeqBeforeYear: boolean;
+  monthlyHourCap: number | null;
 };
 
 type PreparedInvoice = {
@@ -264,6 +266,7 @@ async function prepareInvoice(
       addressLine2: client.addressLine2,
       invoicePrefix: client.invoicePrefix,
       invoiceNumberSeqBeforeYear: client.invoiceNumberSeqBeforeYear,
+      monthlyHourCap: client.monthlyHourCap,
     },
     range,
     lines,
@@ -610,6 +613,7 @@ export function createInvoicesRouter(pool: Pool) {
         ),
         from: period.from,
         to: period.to,
+        monthlyHourCap: client.monthlyHourCap,
       };
     });
 
@@ -906,6 +910,40 @@ export function createInvoicesRouter(pool: Pool) {
       c.header("X-Suggested-Invoice-Prefix", prefix);
     }
     c.header("X-Invoice-Number-Exists", numberExists ? "true" : "false");
+
+    if (prepared.client.monthlyHourCap != null) {
+      const timeZone = await getWorkspaceCalendarTimezone(
+        pool,
+        prepared.workspaceId,
+      );
+      const hourEntries = await listMonthReadinessEntriesForRange(
+        pool,
+        prepared.workspaceId,
+        prepared.range.from,
+        prepared.range.to,
+        timeZone,
+      );
+      const hourCap = computeMonthlyHourCapStatus(
+        prepared.client.monthlyHourCap,
+        hourEntries
+          .filter((entry) => entry.clientId === prepared.client.id)
+          .map((entry) => ({
+            startedAt: entry.startedAt,
+            endedAt: entry.endedAt,
+            billable: entry.billable,
+          })),
+      );
+      if (hourCap?.overCapByHours != null) {
+        c.header(
+          "X-Over-Cap-Warning",
+          JSON.stringify({
+            monthlyHourCap: hourCap.monthlyHourCap,
+            trackedHours: hourCap.trackedHours,
+            overCapByHours: hourCap.overCapByHours,
+          }),
+        );
+      }
+    }
 
     return c.body(new Uint8Array(pdf), 200);
   });

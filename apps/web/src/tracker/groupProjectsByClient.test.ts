@@ -16,6 +16,7 @@ const bandao: Client = {
   invoiceEmailSubject: null,
   invoiceEmailBody: null,
   billingCycle: null,
+  monthlyHourCap: null,
 };
 
 const hannah: Client = {
@@ -32,6 +33,7 @@ const hannah: Client = {
   invoiceEmailSubject: null,
   invoiceEmailBody: null,
   billingCycle: null,
+  monthlyHourCap: null,
 };
 
 const ondojo: Project = {

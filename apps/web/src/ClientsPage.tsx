@@ -29,6 +29,7 @@ import { useLocaleFormat } from "./locale/use-locale-format.js";
 type ClientFormData = {
   name: string;
   defaultRate: string;
+  monthlyHourCap: string;
   legalName: string;
   addressLine1: string;
   addressLine2: string;
@@ -41,6 +42,7 @@ type ClientFormData = {
 const emptyForm: ClientFormData = {
   name: "",
   defaultRate: "",
+  monthlyHourCap: "",
   legalName: "",
   addressLine1: "",
   addressLine2: "",
@@ -54,6 +56,8 @@ function clientToForm(client: Client): ClientFormData {
   return {
     name: client.name,
     defaultRate: String(client.defaultRate),
+    monthlyHourCap:
+      client.monthlyHourCap == null ? "" : String(client.monthlyHourCap),
     legalName: client.legalName ?? "",
     addressLine1: client.addressLine1 ?? "",
     addressLine2: client.addressLine2 ?? "",
@@ -151,12 +155,24 @@ export default function ClientsPage() {
 
   const saveClient = async (event: React.FormEvent) => {
     event.preventDefault();
-    setSaving(true);
     setError(null);
 
+    const capTrimmed = form.monthlyHourCap.trim();
+    const monthlyHourCap =
+      capTrimmed === "" ? null : Number(capTrimmed);
+    if (
+      monthlyHourCap !== null &&
+      (!Number.isFinite(monthlyHourCap) || !(monthlyHourCap > 0))
+    ) {
+      setError(t("clients.invalidMonthlyHourCap"));
+      return;
+    }
+
+    setSaving(true);
     const payload = {
       name: form.name.trim(),
       defaultRate: Number(form.defaultRate),
+      monthlyHourCap,
       legalName: form.legalName.trim() || null,
       addressLine1: form.addressLine1.trim() || null,
       addressLine2: form.addressLine2.trim() || null,
@@ -360,6 +376,22 @@ export default function ClientsPage() {
                     setForm((current) => ({
                       ...current,
                       defaultRate: e.target.value,
+                    }))
+                  }
+                  className={inputClass}
+                />
+              </label>
+
+              <label className={`grid gap-1 ${fieldLabelClass}`}>
+                <span>{t("clients.monthlyHourCap")}</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={form.monthlyHourCap}
+                  onChange={(e) =>
+                    setForm((current) => ({
+                      ...current,
+                      monthlyHourCap: e.target.value,
                     }))
                   }
                   className={inputClass}
