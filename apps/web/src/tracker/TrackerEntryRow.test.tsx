@@ -392,8 +392,15 @@ describe("TrackerEntryRow", () => {
     expect(swatch).toHaveAttribute("data-neutral", "true");
   });
 
+  it("hides Split entry outside organize mode", () => {
+    renderRow();
+    expect(
+      screen.queryByRole("button", { name: /^split entry$/i }),
+    ).not.toBeInTheDocument();
+  });
+
   it("opens the Split entry dialog from the row action and confirms the midpoint", async () => {
-    const { onSplit } = renderRow();
+    const { onSplit } = renderRow({ allowSplit: true });
 
     fireEvent.click(screen.getByRole("button", { name: /^split entry$/i }));
     expect(screen.getByRole("dialog", { name: /split entry/i })).toBeInTheDocument();
@@ -407,6 +414,7 @@ describe("TrackerEntryRow", () => {
 
   it("disables Split entry for Invoiced Entries with a reason", () => {
     renderRow({
+      allowSplit: true,
       entry: { ...stoppedEntry, invoiced: true, locked: false },
     });
 
@@ -425,6 +433,7 @@ describe("TrackerEntryRow", () => {
 
   it("does not offer Split entry for the Running Timer", () => {
     renderRow({
+      allowSplit: true,
       entry: {
         ...stoppedEntry,
         endedAt: null,
@@ -449,7 +458,7 @@ describe("TrackerEntryRow", () => {
   });
 
   it("uses a short Split label on mobile so the row actions stay compact", () => {
-    renderRow({ isMobile: true });
+    renderRow({ isMobile: true, allowSplit: true });
 
     const splitButton = screen.getByRole("button", { name: /^split entry$/i });
     expect(splitButton).toHaveTextContent(/^split$/i);

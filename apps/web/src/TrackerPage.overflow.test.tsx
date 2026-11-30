@@ -121,7 +121,7 @@ describe("TrackerPage Select overflow", () => {
     render(
       <MemoryRouter
         initialEntries={[
-          "/tracker?overflowClientId=c1&overflowFrom=2026-11-01&overflowTo=2026-11-30&overCapByHours=6.5",
+          "/tracker?organize=1&overflowClientId=c1&overflowFrom=2026-11-01&overflowTo=2026-11-30&overCapByHours=6.5",
         ]}
       >
         <RunningTimerProvider>
@@ -204,7 +204,7 @@ describe("TrackerPage Select overflow", () => {
     render(
       <MemoryRouter
         initialEntries={[
-          "/tracker?overflowClientId=c1&overflowFrom=2026-11-01&overflowTo=2026-11-30&overCapByHours=6.5",
+          "/tracker?organize=1&overflowClientId=c1&overflowFrom=2026-11-01&overflowTo=2026-11-30&overCapByHours=6.5",
         ]}
       >
         <RunningTimerProvider>

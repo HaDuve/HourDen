@@ -144,7 +144,9 @@ describe("TrackerPage Move to next period", () => {
   });
 
   it("selects an entry, previews, and moves to the next period", async () => {
-    renderWithRunningTimer(<TrackerPage />);
+    renderWithRunningTimer(<TrackerPage />, {
+      initialEntries: ["/tracker?organize=1"],
+    });
 
     await screen.findByText("Overhours");
     fireEvent.click(screen.getByRole("checkbox", { name: /Select entry/i }));
@@ -165,7 +167,9 @@ describe("TrackerPage Move to next period", () => {
   it("Undo toast restores pre-move dates", async () => {
     const fetchMock = createFetchMock();
     vi.stubGlobal("fetch", fetchMock);
-    renderWithRunningTimer(<TrackerPage />);
+    renderWithRunningTimer(<TrackerPage />, {
+      initialEntries: ["/tracker?organize=1"],
+    });
 
     await screen.findByText("Overhours");
     fireEvent.click(screen.getByRole("checkbox", { name: /Select entry/i }));
@@ -197,7 +201,9 @@ describe("TrackerPage Move to next period", () => {
         afterMoveBack: morningEntry,
       }),
     );
-    renderWithRunningTimer(<TrackerPage />);
+    renderWithRunningTimer(<TrackerPage />, {
+      initialEntries: ["/tracker?organize=1"],
+    });
 
     await screen.findByText(/moved from/i);
     fireEvent.click(screen.getByRole("button", { name: /Move back/i }));

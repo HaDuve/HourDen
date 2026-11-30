@@ -3,9 +3,12 @@ import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { RunningTimerProvider } from "../running-timer/RunningTimerProvider.js";
 
-export function renderWithRunningTimer(ui: ReactElement) {
+export function renderWithRunningTimer(
+  ui: ReactElement,
+  options?: { initialEntries?: string[] },
+) {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={options?.initialEntries ?? ["/tracker"]}>
       <RunningTimerProvider>{ui}</RunningTimerProvider>
     </MemoryRouter>,
   );

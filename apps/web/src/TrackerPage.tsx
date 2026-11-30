@@ -54,6 +54,10 @@ import { useLiveCounter } from "./tracker/useLiveCounter.js";
 import { useTrackerBatchMove } from "./tracker/useTrackerBatchMove.js";
 import { useUndoableDelete } from "./tracker/useUndoableDelete.js";
 import { localDateValue, localDatetimeValue } from "./tracker/localDatetimeValue.js";
+import {
+  isTrackerOrganizeMode,
+  organizeTrackerHref,
+} from "./tracker/organizeTrackerHref.js";
 import { todayDateInTimeZone } from "./today-date.js";
 import { useRunningTimer } from "./running-timer/RunningTimerContext.js";
 import { useWorkspaceEvents } from "./useWorkspaceEvents.js";
@@ -193,6 +197,7 @@ export default function TrackerPage() {
   );
   const [hoveredEntryId, setHoveredEntryId] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
+  const organizeMode = isTrackerOrganizeMode(searchParams);
   const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const overflowAppliedRef = useRef(false);
 
@@ -795,13 +800,16 @@ export default function TrackerPage() {
             onHoverChange={hoverEntry}
             selected={selectedIds.has(entry.id)}
             onSelectedChange={
-              !entry.isRunning && !entry.invoiced
+              organizeMode && !entry.isRunning && !entry.invoiced
                 ? (selected) => toggleSelected(entry.id, selected)
                 : undefined
             }
             plannedSplit={
-              plannedSplit?.entryId === entry.id ? plannedSplit : null
+              organizeMode && plannedSplit?.entryId === entry.id
+                ? plannedSplit
+                : null
             }
+            allowSplit={organizeMode}
             saving={saving}
             onPatch={async (patch) => {
               await patchEntry(entry.id, patch);
@@ -870,29 +878,64 @@ export default function TrackerPage() {
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className={pageTitleLargeClass}>{t("tracker.title")}</h1>
-          <p className={pageSubtitleClass}>{t("tracker.subtitle")}</p>
-        </div>
-        {unbilled && (
-          <Link
-            to="/close-the-month"
-            className="rounded-md border border-divider px-3 py-2 text-sm text-content no-underline hover:bg-surface-hover"
-            aria-label={t("tracker.unbilledAria", {
-              amount: formatCurrency(unbilled.totalAmount),
-            })}
+          <p
+            className={pageSubtitleClass}
+            aria-live={organizeMode ? "polite" : undefined}
           >
-            <span className={metaTextClass}>{t("tracker.unbilled")}</span>
-            <span className={`ml-2 ${numericValueClass} text-sm`}>
-              {formatCurrency(unbilled.totalAmount)}
-            </span>
-            {unbilled.incompleteCount > 0 ? (
-              <span className={`ml-2 ${metaTextClass}`}>
-                {t("tracker.unbilledIncomplete", {
-                  count: unbilled.incompleteCount,
-                })}
+            {organizeMode
+              ? t("tracker.organizeModeHint")
+              : t("tracker.subtitle")}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {organizeMode ? (
+            <button
+              type="button"
+              onClick={() => {
+                clearSelection();
+                setSearchParams(
+                  (current) => {
+                    const next = new URLSearchParams(current);
+                    next.delete("organize");
+                    return next;
+                  },
+                  { replace: true },
+                );
+              }}
+              className={`${mutedOutlineButtonClass} px-3 py-1.5 text-sm`}
+            >
+              {t("tracker.organizeModeDone")}
+            </button>
+          ) : (
+            <Link
+              to={organizeTrackerHref()}
+              className={`${mutedOutlineButtonClass} px-3 py-1.5 text-sm no-underline`}
+            >
+              {t("tracker.organizePeriods")}
+            </Link>
+          )}
+          {unbilled && (
+            <Link
+              to="/close-the-month"
+              className="rounded-md border border-divider px-3 py-2 text-sm text-content no-underline hover:bg-surface-hover"
+              aria-label={t("tracker.unbilledAria", {
+                amount: formatCurrency(unbilled.totalAmount),
+              })}
+            >
+              <span className={metaTextClass}>{t("tracker.unbilled")}</span>
+              <span className={`ml-2 ${numericValueClass} text-sm`}>
+                {formatCurrency(unbilled.totalAmount)}
               </span>
-            ) : null}
-          </Link>
-        )}
+              {unbilled.incompleteCount > 0 ? (
+                <span className={`ml-2 ${metaTextClass}`}>
+                  {t("tracker.unbilledIncomplete", {
+                    count: unbilled.incompleteCount,
+                  })}
+                </span>
+              ) : null}
+            </Link>
+          )}
+        </div>
       </header>
 
       <TrackerTimerBar
@@ -981,7 +1024,7 @@ export default function TrackerPage() {
         </div>
       )}
 
-      {selectedEntries.length > 0 ? (
+      {organizeMode && selectedEntries.length > 0 ? (
         <div
           role="region"
           aria-label={t("tracker.selectionBar")}

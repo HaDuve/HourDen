@@ -138,8 +138,10 @@ describe("TrackerPage", () => {
     vi.useRealTimers();
   });
 
-  function renderTrackerPage() {
-    return renderWithRunningTimer(<TrackerPage />);
+  function renderTrackerPage(initialEntries?: string[]) {
+    return renderWithRunningTimer(<TrackerPage />, {
+      initialEntries: initialEntries ?? ["/tracker"],
+    });
   }
 
   it("refetches entries when timer-changed is received", async () => {
@@ -1064,7 +1066,7 @@ describe("TrackerPage", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    renderTrackerPage();
+    renderTrackerPage(["/tracker?organize=1"]);
     await waitFor(() => {
       expect(screen.getByText("Morning work")).toBeInTheDocument();
     });
