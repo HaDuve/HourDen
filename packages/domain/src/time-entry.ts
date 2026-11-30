@@ -13,6 +13,11 @@ export type TimeEntry = {
   invoiced: boolean;
   /** True when linked to a Sent invoice — fields are read-only. */
   locked: boolean;
+  /**
+   * Earliest start before any Move to next period. Null when the entry was
+   * never moved (or after Move back). Used for the "moved from" note.
+   */
+  originalStartedAt: string | null;
 };
 
 export type StartTimerInput = {

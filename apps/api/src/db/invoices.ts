@@ -543,6 +543,49 @@ export async function listInvoicesForMonthReadiness(
   }));
 }
 
+export type MovePlanningInvoice = {
+  clientId: string;
+  invoiceNumber: string;
+  status: string;
+  periodStart: string;
+  periodEnd: string;
+};
+
+/** Non-voided Invoices with numbers for Move to next period planning. */
+export async function listInvoicesForMovePlanning(
+  pool: Pool,
+  workspaceId: string,
+): Promise<MovePlanningInvoice[]> {
+  const result = await pool.query<{
+    client_id: string;
+    invoice_number: string;
+    status: string;
+    period_start: string;
+    period_end: string;
+  }>(
+    `
+      SELECT
+        client_id,
+        invoice_number,
+        status,
+        period_start::text,
+        period_end::text
+      FROM invoices
+      WHERE workspace_id = $1
+        AND status IN ('issued', 'sent')
+    `,
+    [workspaceId],
+  );
+
+  return result.rows.map((row) => ({
+    clientId: row.client_id,
+    invoiceNumber: row.invoice_number,
+    status: row.status,
+    periodStart: row.period_start,
+    periodEnd: row.period_end,
+  }));
+}
+
 /** @deprecated Prefer listInvoicesForMonthReadiness (period overlap). */
 export async function listInvoicesForBillingMonth(
   pool: Pool,

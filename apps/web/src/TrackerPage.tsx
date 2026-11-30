@@ -3,6 +3,7 @@ import {
   groupTrackerEntriesByMonth,
   type Client,
   type Project,
+  type SkippedInvoice,
   type TimeEntry,
   type UpdateTimeEntryInput,
 } from "@hourden/domain";
@@ -16,6 +17,7 @@ import {
   errorBannerClass,
   listPanelClass,
   metaTextClass,
+  mutedOutlineButtonClass,
   numericMetaValueClass,
   numericValueClass,
   pageSubtitleClass,
@@ -37,7 +39,12 @@ import {
   type DayRibbonResizeInput,
 } from "./tracker/DayRibbon.js";
 import { formatEntryTime } from "./tracker/formatEntryTime.js";
+import { formatSkippedInvoicesSummary } from "./tracker/formatMoveSkipSummary.js";
 import { groupProjectsByClient } from "./tracker/groupProjectsByClient.js";
+import {
+  MoveToNextPeriodDialog,
+  type PlannedMoveRow,
+} from "./tracker/MoveToNextPeriodDialog.js";
 import {
   TrackerEntryEditForm,
   entryToEditForm,
@@ -49,10 +56,19 @@ import { TrackerListSkeleton } from "./tracker/TrackerListSkeleton.js";
 import { TrackerTimerBar } from "./tracker/TrackerTimerBar.js";
 import { useLiveCounter } from "./tracker/useLiveCounter.js";
 import { useUndoableDelete } from "./tracker/useUndoableDelete.js";
-import { localDatetimeValue } from "./tracker/localDatetimeValue.js";
+import { localDateValue, localDatetimeValue } from "./tracker/localDatetimeValue.js";
 import { todayDateInTimeZone } from "./today-date.js";
 import { useRunningTimer } from "./running-timer/RunningTimerContext.js";
 import { useWorkspaceEvents } from "./useWorkspaceEvents.js";
+
+type MoveUndoSnapshot = {
+  entries: Array<{
+    id: string;
+    startedAt: string;
+    endedAt: string;
+    originalStartedAt: string | null;
+  }>;
+};
 
 const DAY_RIBBON_HIGHLIGHT_MS = 2000;
 
@@ -162,7 +178,8 @@ function billableRateForProject(
 
 export default function TrackerPage() {
   const { t } = useTranslation();
-  const { locale, formatCurrency, formatDurationMinutes } = useLocaleFormat();
+  const { locale, formatCurrency, formatDurationMinutes, formatDate, formatIsoDate } =
+    useLocaleFormat();
   const { running, refresh: refreshRunningTimer, replaceRunning, suppressRemoteStopNotice } = useRunningTimer();
   const [calendarTimezone, setCalendarTimezone] = useState<string | null>(null);
   const [entries, setEntries] = useState<TimeEntry[]>([]);
@@ -187,6 +204,12 @@ export default function TrackerPage() {
     null,
   );
   const [hoveredEntryId, setHoveredEntryId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [movePreview, setMovePreview] = useState<PlannedMoveRow[] | null>(null);
+  const [pendingMoveUndo, setPendingMoveUndo] = useState<MoveUndoSnapshot | null>(
+    null,
+  );
+  const moveUndoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const liveCounter = useLiveCounter(running?.startedAt ?? null);
@@ -632,6 +655,210 @@ export default function TrackerPage() {
     );
   };
 
+  const clearMoveUndoTimer = useCallback(() => {
+    if (moveUndoTimerRef.current !== null) {
+      clearTimeout(moveUndoTimerRef.current);
+      moveUndoTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => clearMoveUndoTimer(), [clearMoveUndoTimer]);
+
+  const selectedEntries = useMemo(
+    () => entries.filter((entry) => selectedIds.has(entry.id)),
+    [entries, selectedIds],
+  );
+  const selectedDurationMinutes = useMemo(
+    () => selectedEntries.reduce((sum, entry) => sum + entry.durationMinutes, 0),
+    [selectedEntries],
+  );
+
+  const toggleSelected = useCallback((entryId: string, selected: boolean) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (selected) next.add(entryId);
+      else next.delete(entryId);
+      return next;
+    });
+  }, []);
+
+  const clearSelection = useCallback(() => {
+    setSelectedIds(new Set());
+  }, []);
+
+  const formatPeriodLabel = useCallback(
+    (period: { from: string; to: string }) =>
+      `${formatIsoDate(period.from)} – ${formatIsoDate(period.to)}`,
+    [formatIsoDate],
+  );
+
+  const formatSkippedSummary = useCallback(
+    (skipped: SkippedInvoice[]) =>
+      formatSkippedInvoicesSummary(skipped, (yearMonth) => {
+        const [year, month] = yearMonth.split("-").map(Number);
+        return formatDate(new Date(Date.UTC(year!, month! - 1, 1)));
+      }, {
+        alreadyInvoiced: (months, numbers) =>
+          t("tracker.moveAlreadyInvoiced", { months, numbers }),
+      }),
+    [formatDate, t],
+  );
+
+  const openMovePreview = async () => {
+    if (selectedEntries.length === 0) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/time-entries/move-to-next-period/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entryIds: selectedEntries.map((entry) => entry.id),
+        }),
+      });
+      if (!res.ok) {
+        throw new Error(`Preview failed (${res.status})`);
+      }
+      const data = (await res.json()) as {
+        moves: Array<{
+          id: string;
+          fromStartedAt: string;
+          toStartedAt: string;
+          targetPeriod: { from: string; to: string };
+          skippedInvoices: SkippedInvoice[];
+        }>;
+      };
+      const byId = new Map(selectedEntries.map((entry) => [entry.id, entry]));
+      setMovePreview(
+        data.moves.map((move) => ({
+          id: move.id,
+          description: byId.get(move.id)?.description ?? null,
+          fromStartedAt: move.fromStartedAt,
+          toStartedAt: move.toStartedAt,
+          targetPeriod: move.targetPeriod,
+          skippedInvoices: move.skippedInvoices,
+        })),
+      );
+    } catch {
+      setError(t("tracker.moveFailed"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const confirmMove = async () => {
+    if (!movePreview || movePreview.length === 0) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/time-entries/move-to-next-period", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entryIds: movePreview.map((move) => move.id),
+        }),
+      });
+      if (!res.ok) {
+        throw new Error(`Move failed (${res.status})`);
+      }
+      const data = (await res.json()) as {
+        entries: TimeEntry[];
+        moves: Array<{
+          id: string;
+          previousStartedAt: string;
+          previousEndedAt: string;
+          previousOriginalStartedAt: string | null;
+        }>;
+      };
+      const updatedById = new Map(data.entries.map((entry) => [entry.id, entry]));
+      setEntries((current) =>
+        current.map((entry) => updatedById.get(entry.id) ?? entry),
+      );
+      setSelectedIds(new Set());
+      setMovePreview(null);
+      clearMoveUndoTimer();
+      setPendingMoveUndo({
+        entries: data.moves.map((move) => ({
+          id: move.id,
+          startedAt: move.previousStartedAt,
+          endedAt: move.previousEndedAt,
+          originalStartedAt: move.previousOriginalStartedAt,
+        })),
+      });
+      moveUndoTimerRef.current = setTimeout(() => {
+        setPendingMoveUndo(null);
+        moveUndoTimerRef.current = null;
+      }, 6000);
+      void fetchUnbilledThisMonth()
+        .then(setUnbilled)
+        .catch(() => undefined);
+    } catch {
+      setError(t("tracker.moveFailed"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUndoMove = async () => {
+    if (!pendingMoveUndo) return;
+    const snapshot = pendingMoveUndo;
+    clearMoveUndoTimer();
+    setPendingMoveUndo(null);
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/time-entries/restore-dates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entries: snapshot.entries }),
+      });
+      if (!res.ok) {
+        throw new Error(`Undo failed (${res.status})`);
+      }
+      const data = (await res.json()) as { entries: TimeEntry[] };
+      const updatedById = new Map(data.entries.map((entry) => [entry.id, entry]));
+      setEntries((current) =>
+        current.map((entry) => updatedById.get(entry.id) ?? entry),
+      );
+      void fetchUnbilledThisMonth()
+        .then(setUnbilled)
+        .catch(() => undefined);
+    } catch {
+      setError(t("tracker.moveUndoFailed"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleMoveBack = async (entry: TimeEntry) => {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/time-entries/move-back", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entryIds: [entry.id] }),
+      });
+      if (!res.ok) {
+        throw new Error(`Move back failed (${res.status})`);
+      }
+      const data = (await res.json()) as { entries: TimeEntry[] };
+      const restored = data.entries[0];
+      if (restored) {
+        setEntries((current) =>
+          current.map((item) => (item.id === restored.id ? restored : item)),
+        );
+      }
+      void fetchUnbilledThisMonth()
+        .then(setUnbilled)
+        .catch(() => undefined);
+    } catch {
+      setError(t("tracker.moveBackFailed"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const isMobile = useIsMobile();
   const monthGroups =
     calendarTimezone && today
@@ -663,15 +890,29 @@ export default function TrackerPage() {
             formatDurationMinutes={formatDurationMinutes}
             formatCurrency={formatCurrency}
             formatDateTime={(iso) => formatEntryTime(iso, locale)}
+            formatMovedFromDate={(iso) =>
+              formatIsoDate(localDateValue(new Date(iso)))
+            }
             liveDuration={entry.isRunning ? liveCounter.text : null}
             highlighted={highlightedEntryId === entry.id}
             hovered={hoveredEntryId === entry.id}
             onHoverChange={hoverEntry}
+            selected={selectedIds.has(entry.id)}
+            onSelectedChange={
+              !entry.isRunning && !entry.invoiced
+                ? (selected) => toggleSelected(entry.id, selected)
+                : undefined
+            }
             saving={saving}
             onPatch={async (patch) => {
               await patchEntry(entry.id, patch);
             }}
             onDelete={() => handleDelete(entry)}
+            onMoveBack={
+              entry.originalStartedAt && !entry.invoiced
+                ? () => void handleMoveBack(entry)
+                : undefined
+            }
             onMobileEdit={() => openMobileEdit(entry)}
           />
         ))}
@@ -838,6 +1079,38 @@ export default function TrackerPage() {
         </div>
       )}
 
+      {selectedEntries.length > 0 ? (
+        <div
+          role="region"
+          aria-label={t("tracker.selectionBar")}
+          className="pointer-events-auto fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 md:bottom-6"
+        >
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-divider bg-surface px-4 py-3 text-sm text-content shadow-lg">
+            <span>
+              {t("tracker.selectionSummary", {
+                count: selectedEntries.length,
+                duration: formatDurationMinutes(selectedDurationMinutes),
+              })}
+            </span>
+            <button
+              type="button"
+              onClick={() => void openMovePreview()}
+              disabled={saving}
+              className={`${primaryButtonClass} px-3 py-1.5`}
+            >
+              {t("tracker.moveToNextPeriod")}
+            </button>
+            <button
+              type="button"
+              onClick={clearSelection}
+              className={`${mutedOutlineButtonClass} px-3 py-1.5`}
+            >
+              {t("tracker.clearSelection")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <div
         role="status"
         aria-live="polite"
@@ -855,7 +1128,31 @@ export default function TrackerPage() {
             </button>
           </div>
         )}
+        {pendingMoveUndo && (
+          <div className="pointer-events-auto flex items-center gap-3 rounded-lg border border-divider bg-surface px-4 py-3 text-sm text-content shadow-lg">
+            <span>{t("tracker.entriesMoved")}</span>
+            <button
+              type="button"
+              onClick={() => void handleUndoMove()}
+              className={`${primaryButtonClass} px-3 py-1.5`}
+            >
+              {t("common.undo")}
+            </button>
+          </div>
+        )}
       </div>
+
+      {movePreview ? (
+        <MoveToNextPeriodDialog
+          moves={movePreview}
+          saving={saving}
+          formatDateTime={(iso) => formatEntryTime(iso, locale)}
+          formatPeriod={formatPeriodLabel}
+          formatSkippedSummary={formatSkippedSummary}
+          onConfirm={() => void confirmMove()}
+          onCancel={() => setMovePreview(null)}
+        />
+      ) : null}
 
       <div className="flex items-center justify-end gap-2 pt-2">
         <label className={`flex items-center gap-2 ${metaTextClass}`}>

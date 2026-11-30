@@ -33,6 +33,7 @@ const stoppedEntry = {
   durationMinutes: 60,
   invoiced: false,
   locked: false,
+  originalStartedAt: null,
 };
 
 function renderRow(

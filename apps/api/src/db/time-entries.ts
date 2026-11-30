@@ -18,6 +18,7 @@ type TimeEntryRow = {
   billable: boolean;
   amount: string | null;
   invoice_id: string | null;
+  original_started_at: Date | null;
   invoice_status?: string | null;
 };
 
@@ -45,6 +46,7 @@ function rowToTimeEntry(row: TimeEntryRow, now = new Date()): TimeEntry {
     durationMinutes: durationMinutes(row.started_at, row.ended_at, now),
     invoiced: row.invoice_id !== null,
     locked: row.invoice_status === "sent",
+    originalStartedAt: row.original_started_at?.toISOString() ?? null,
   };
 }
 
@@ -126,7 +128,8 @@ async function getTimeEntryRow(
         tags,
         billable,
         amount,
-        invoice_id
+        invoice_id,
+        original_started_at
       FROM time_entries
       WHERE id = $1 AND workspace_id = $2
     `,
@@ -184,7 +187,8 @@ export async function startTimer(
           tags,
           billable,
           amount,
-          invoice_id
+          invoice_id,
+          original_started_at
         FROM time_entries
         WHERE workspace_id = $1 AND ended_at IS NULL
         FOR UPDATE
@@ -208,7 +212,8 @@ export async function startTimer(
             tags,
             billable,
             amount,
-            invoice_id
+            invoice_id,
+            original_started_at
         `,
         [current.id, workspaceId],
       );
@@ -242,7 +247,8 @@ export async function startTimer(
           tags,
           billable,
           amount,
-          invoice_id
+          invoice_id,
+          original_started_at
       `,
       [
         workspaceId,
@@ -277,7 +283,8 @@ export async function getRunningTimer(
         tags,
         billable,
         amount,
-        invoice_id
+        invoice_id,
+        original_started_at
       FROM time_entries
       WHERE workspace_id = $1 AND ended_at IS NULL
       LIMIT 1
@@ -333,7 +340,8 @@ export async function stopTimer(
         tags,
         billable,
         amount,
-        invoice_id
+        invoice_id,
+        original_started_at
     `,
     [entryId, workspaceId, endedAt, description, amount],
   );
@@ -367,6 +375,7 @@ export async function createManualEntry(
     billable: input.billable ?? true,
     amount: null,
     invoice_id: null,
+    original_started_at: null,
   };
   const amount = await computeStoredAmount(pool, workspaceId, row);
 
@@ -392,7 +401,8 @@ export async function createManualEntry(
         tags,
         billable,
         amount,
-        invoice_id
+        invoice_id,
+        original_started_at
     `,
     [
       workspaceId,
@@ -426,6 +436,7 @@ export async function listTrackerTimeEntries(
         te.billable,
         te.amount,
         te.invoice_id,
+        te.original_started_at,
         i.status AS invoice_status
       FROM time_entries te
       LEFT JOIN invoices i ON i.id = te.invoice_id
@@ -457,6 +468,7 @@ export async function listTimeEntriesForDate(
         te.billable,
         te.amount,
         te.invoice_id,
+        te.original_started_at,
         i.status AS invoice_status
       FROM time_entries te
       LEFT JOIN invoices i ON i.id = te.invoice_id
@@ -490,6 +502,7 @@ export async function listTimeEntriesForDateRange(
         te.billable,
         te.amount,
         te.invoice_id,
+        te.original_started_at,
         i.status AS invoice_status
       FROM time_entries te
       LEFT JOIN invoices i ON i.id = te.invoice_id
@@ -539,6 +552,7 @@ export async function listMonthReadinessEntriesForRange(
         te.billable,
         te.amount,
         te.invoice_id,
+        te.original_started_at,
         i.status AS invoice_status
       FROM time_entries te
       LEFT JOIN projects p ON p.id = te.project_id
@@ -687,7 +701,8 @@ export async function updateTimeEntry(
         tags,
         billable,
         amount,
-        invoice_id
+        invoice_id,
+        original_started_at
     `,
     values,
   );
@@ -711,7 +726,8 @@ export async function updateTimeEntry(
           tags,
           billable,
           amount,
-          invoice_id
+          invoice_id,
+          original_started_at
       `,
       [entryId, workspaceId, amount],
     );
@@ -737,4 +753,407 @@ export async function deleteTimeEntry(
     [entryId, workspaceId],
   );
   return "deleted";
+}
+
+export type MoveEntryPlanRow = {
+  id: string;
+  projectId: string | null;
+  clientId: string | null;
+  startedAt: string;
+  endedAt: string;
+  originalStartedAt: string | null;
+  invoiced: boolean;
+  isRunning: boolean;
+};
+
+export async function listEntriesForMove(
+  pool: Pool,
+  workspaceId: string,
+  entryIds: string[],
+): Promise<MoveEntryPlanRow[]> {
+  if (entryIds.length === 0) return [];
+  const result = await pool.query<{
+    id: string;
+    project_id: string | null;
+    client_id: string | null;
+    started_at: Date;
+    ended_at: Date | null;
+    original_started_at: Date | null;
+    invoice_id: string | null;
+  }>(
+    `
+      SELECT
+        te.id,
+        te.project_id,
+        p.client_id,
+        te.started_at,
+        te.ended_at,
+        te.original_started_at,
+        te.invoice_id
+      FROM time_entries te
+      LEFT JOIN projects p ON p.id = te.project_id
+      WHERE te.workspace_id = $1
+        AND te.id = ANY($2::uuid[])
+    `,
+    [workspaceId, entryIds],
+  );
+
+  return result.rows.map((row) => ({
+    id: row.id,
+    projectId: row.project_id,
+    clientId: row.client_id,
+    startedAt: row.started_at.toISOString(),
+    endedAt: row.ended_at?.toISOString() ?? "",
+    originalStartedAt: row.original_started_at?.toISOString() ?? null,
+    invoiced: row.invoice_id !== null,
+    isRunning: row.ended_at === null,
+  }));
+}
+
+export type AppliedMoveSnapshot = {
+  id: string;
+  previousStartedAt: string;
+  previousEndedAt: string;
+  previousOriginalStartedAt: string | null;
+  entry: TimeEntry;
+};
+
+export async function applyBatchMoveToNextPeriod(
+  pool: Pool,
+  workspaceId: string,
+  moves: Array<{
+    id: string;
+    startedAt: string;
+    endedAt: string;
+    originalStartedAt: string;
+  }>,
+): Promise<AppliedMoveSnapshot[]> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const applied: AppliedMoveSnapshot[] = [];
+
+    for (const move of moves) {
+      const existing = await client.query<TimeEntryRow>(
+        `
+          SELECT
+            id,
+            project_id,
+            started_at,
+            ended_at,
+            description,
+            tags,
+            billable,
+            amount,
+            invoice_id,
+            original_started_at
+          FROM time_entries
+          WHERE id = $1 AND workspace_id = $2
+          FOR UPDATE
+        `,
+        [move.id, workspaceId],
+      );
+      const row = existing.rows[0];
+      if (!row || row.ended_at === null || row.invoice_id !== null) {
+        await client.query("ROLLBACK");
+        throw new Error("move_validation_failed");
+      }
+
+      const previousStartedAt = row.started_at.toISOString();
+      const previousEndedAt = row.ended_at.toISOString();
+      const previousOriginalStartedAt =
+        row.original_started_at?.toISOString() ?? null;
+
+      const updated = await client.query<TimeEntryRow>(
+        `
+          UPDATE time_entries
+          SET
+            started_at = $3,
+            ended_at = $4,
+            original_started_at = $5,
+            updated_at = now()
+          WHERE id = $1 AND workspace_id = $2
+          RETURNING
+            id,
+            project_id,
+            started_at,
+            ended_at,
+            description,
+            tags,
+            billable,
+            amount,
+            invoice_id,
+            original_started_at
+        `,
+        [
+          move.id,
+          workspaceId,
+          new Date(move.startedAt),
+          new Date(move.endedAt),
+          new Date(move.originalStartedAt),
+        ],
+      );
+
+      const next = updated.rows[0]!;
+      const amount = await computeStoredAmount(pool, workspaceId, next);
+      const withAmount = await client.query<TimeEntryRow>(
+        `
+          UPDATE time_entries
+          SET amount = $3, updated_at = now()
+          WHERE id = $1 AND workspace_id = $2
+          RETURNING
+            id,
+            project_id,
+            started_at,
+            ended_at,
+            description,
+            tags,
+            billable,
+            amount,
+            invoice_id,
+            original_started_at
+        `,
+        [move.id, workspaceId, amount],
+      );
+
+      applied.push({
+        id: move.id,
+        previousStartedAt,
+        previousEndedAt,
+        previousOriginalStartedAt,
+        entry: rowToTimeEntry(withAmount.rows[0]!),
+      });
+    }
+
+    await client.query("COMMIT");
+    return applied;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function restoreEntryDates(
+  pool: Pool,
+  workspaceId: string,
+  restores: Array<{
+    id: string;
+    startedAt: string;
+    endedAt: string;
+    originalStartedAt: string | null;
+  }>,
+): Promise<TimeEntry[] | "not_found" | "invoiced" | "running"> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const entries: TimeEntry[] = [];
+
+    for (const restore of restores) {
+      const existing = await client.query<TimeEntryRow>(
+        `
+          SELECT
+            id,
+            project_id,
+            started_at,
+            ended_at,
+            description,
+            tags,
+            billable,
+            amount,
+            invoice_id,
+            original_started_at
+          FROM time_entries
+          WHERE id = $1 AND workspace_id = $2
+          FOR UPDATE
+        `,
+        [restore.id, workspaceId],
+      );
+      const row = existing.rows[0];
+      if (!row) {
+        await client.query("ROLLBACK");
+        return "not_found";
+      }
+      if (row.invoice_id !== null) {
+        await client.query("ROLLBACK");
+        return "invoiced";
+      }
+      if (row.ended_at === null) {
+        await client.query("ROLLBACK");
+        return "running";
+      }
+
+      const updated = await client.query<TimeEntryRow>(
+        `
+          UPDATE time_entries
+          SET
+            started_at = $3,
+            ended_at = $4,
+            original_started_at = $5,
+            updated_at = now()
+          WHERE id = $1 AND workspace_id = $2
+          RETURNING
+            id,
+            project_id,
+            started_at,
+            ended_at,
+            description,
+            tags,
+            billable,
+            amount,
+            invoice_id,
+            original_started_at
+        `,
+        [
+          restore.id,
+          workspaceId,
+          new Date(restore.startedAt),
+          new Date(restore.endedAt),
+          restore.originalStartedAt ? new Date(restore.originalStartedAt) : null,
+        ],
+      );
+
+      const next = updated.rows[0]!;
+      const amount = await computeStoredAmount(pool, workspaceId, next);
+      const withAmount = await client.query<TimeEntryRow>(
+        `
+          UPDATE time_entries
+          SET amount = $3, updated_at = now()
+          WHERE id = $1 AND workspace_id = $2
+          RETURNING
+            id,
+            project_id,
+            started_at,
+            ended_at,
+            description,
+            tags,
+            billable,
+            amount,
+            invoice_id,
+            original_started_at
+        `,
+        [restore.id, workspaceId, amount],
+      );
+      entries.push(rowToTimeEntry(withAmount.rows[0]!));
+    }
+
+    await client.query("COMMIT");
+    return entries;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function moveEntriesBack(
+  pool: Pool,
+  workspaceId: string,
+  entryIds: string[],
+): Promise<TimeEntry[] | "not_found" | "invoiced" | "not_moved" | "running"> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const entries: TimeEntry[] = [];
+
+    for (const entryId of entryIds) {
+      const existing = await client.query<TimeEntryRow>(
+        `
+          SELECT
+            id,
+            project_id,
+            started_at,
+            ended_at,
+            description,
+            tags,
+            billable,
+            amount,
+            invoice_id,
+            original_started_at
+          FROM time_entries
+          WHERE id = $1 AND workspace_id = $2
+          FOR UPDATE
+        `,
+        [entryId, workspaceId],
+      );
+      const row = existing.rows[0];
+      if (!row) {
+        await client.query("ROLLBACK");
+        return "not_found";
+      }
+      if (row.invoice_id !== null) {
+        await client.query("ROLLBACK");
+        return "invoiced";
+      }
+      if (row.ended_at === null) {
+        await client.query("ROLLBACK");
+        return "running";
+      }
+      if (!row.original_started_at) {
+        await client.query("ROLLBACK");
+        return "not_moved";
+      }
+
+      const durationMs = row.ended_at.getTime() - row.started_at.getTime();
+      const restoredStart = row.original_started_at;
+      const restoredEnd = new Date(restoredStart.getTime() + durationMs);
+
+      const updated = await client.query<TimeEntryRow>(
+        `
+          UPDATE time_entries
+          SET
+            started_at = $3,
+            ended_at = $4,
+            original_started_at = NULL,
+            updated_at = now()
+          WHERE id = $1 AND workspace_id = $2
+          RETURNING
+            id,
+            project_id,
+            started_at,
+            ended_at,
+            description,
+            tags,
+            billable,
+            amount,
+            invoice_id,
+            original_started_at
+        `,
+        [entryId, workspaceId, restoredStart, restoredEnd],
+      );
+
+      const next = updated.rows[0]!;
+      const amount = await computeStoredAmount(pool, workspaceId, next);
+      const withAmount = await client.query<TimeEntryRow>(
+        `
+          UPDATE time_entries
+          SET amount = $3, updated_at = now()
+          WHERE id = $1 AND workspace_id = $2
+          RETURNING
+            id,
+            project_id,
+            started_at,
+            ended_at,
+            description,
+            tags,
+            billable,
+            amount,
+            invoice_id,
+            original_started_at
+        `,
+        [entryId, workspaceId, amount],
+      );
+      entries.push(rowToTimeEntry(withAmount.rows[0]!));
+    }
+
+    await client.query("COMMIT");
+    return entries;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }

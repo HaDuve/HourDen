@@ -30,6 +30,7 @@ const morningEntry = {
   durationMinutes: 60,
   invoiced: false,
   locked: false,
+  originalStartedAt: null,
 };
 
 const afternoonEntry = {
@@ -46,6 +47,7 @@ const afternoonEntry = {
   durationMinutes: 60,
   invoiced: false,
   locked: false,
+  originalStartedAt: null,
 };
 
 const lastMonthEntry = {
@@ -62,6 +64,7 @@ const lastMonthEntry = {
   durationMinutes: 60,
   invoiced: false,
   locked: false,
+  originalStartedAt: null,
 };
 
 function createFetchMock(
@@ -925,6 +928,7 @@ describe("TrackerPage", () => {
       durationMinutes: 5,
       invoiced: false,
       locked: false,
+      originalStartedAt: null,
     };
     const project = {
       id: "p0000000-0000-4000-8000-000000000001",

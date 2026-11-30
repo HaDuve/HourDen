@@ -187,6 +187,7 @@ describe("TrackerTimerBar", () => {
           durationMinutes: 49,
           invoiced: false,
           locked: false,
+          originalStartedAt: null,
         }}
         liveCounter="0:49:13"
         liveEarnings="€69.72"
@@ -229,6 +230,7 @@ describe("TrackerTimerBar", () => {
           durationMinutes: 5,
           invoiced: false,
           locked: false,
+          originalStartedAt: null,
         }}
         liveCounter="0:05:00"
         liveEarnings={null}
@@ -270,6 +272,7 @@ describe("TrackerTimerBar", () => {
           durationMinutes: 1,
           invoiced: false,
           locked: false,
+          originalStartedAt: null,
         }}
         liveCounter="0:01:05"
         description="Design review"
