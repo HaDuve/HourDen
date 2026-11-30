@@ -202,13 +202,21 @@ export function IssuedInvoicesList({
     if (!selected || tab !== "email") return;
     let cancelled = false;
     void (async () => {
-      const [clientMail, workspace] = await Promise.all([
-        loadClientMail(selected.clientId),
-        loadWorkspaceTemplate(),
-      ]);
-      if (!cancelled) {
-        setMail(clientMail);
-        setWorkspaceTemplate(workspace);
+      try {
+        const [clientMail, workspace] = await Promise.all([
+          loadClientMail(selected.clientId),
+          loadWorkspaceTemplate(),
+        ]);
+        if (!cancelled) {
+          setMail(clientMail);
+          setWorkspaceTemplate(workspace);
+        }
+      } catch {
+        // Client may disappear during workspace reset / teardown; ignore.
+        if (!cancelled) {
+          setMail(null);
+          setWorkspaceTemplate(null);
+        }
       }
     })();
     return () => {

@@ -64,6 +64,10 @@ describeWithAuthenticatedWorkspace("Quick Log with live API", () => {
     });
     fireEvent.submit(startInput.closest("form")!);
 
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: /quick log/i })).not.toBeInTheDocument();
+    });
+
     await waitFor(async () => {
       const runningRes = await fetch("/api/time-entries/running");
       const { entry } = (await runningRes.json()) as {

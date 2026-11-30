@@ -48,6 +48,12 @@ _Avoid_: Active session, stopwatch
 **Manual Entry** — a Time Entry created with both start and end set at once (backfilled work), never having been a Running Timer.
 _Avoid_: Backfill, past entry
 
+**Move to next period** — batch action on selected Tracker Time Entries that rewrites each entry's start/end onto the same day-of-period and clock time one **Billing Period** later for that entry's **Client** (calendar month when the Client has no **Billing Cycle**; calendar month when the entry has no Project/Client). Days that do not exist in the target are clamped to the period's last day; duration is preserved. Forward only; if a non-voided **Invoice** overlaps the target period, skip to the first free period. Not allowed for the **Running Timer** or **Invoiced Entries**. Emits Tracker workspace events so Report, Dashboard, and Close the Month follow the new dates (ADR-0017).
+_Avoid_: defer, reschedule (unqualified), soft move (dates are rewritten)
+
+**Moved Entry** — a Time Entry whose start was rewritten by **Move to next period**. Remembers the earliest original start (`original_started_at`) across repeated moves; Tracker shows a quiet "moved from …" note. **Move back** restores that original start (duration preserved) and clears the memory; batch **Undo** after a move restores each entry's immediate pre-move timestamps. Both are rejected once the entry is an **Invoiced Entry**.
+_Avoid_: deferred entry, rescheduled entry
+
 **Split** (Time Entry) — replace one stopped Time Entry with two contiguous halves at a chosen clock time strictly inside its interval (default: midpoint). Both halves keep Project, Description, Tags, and billable flag; amounts are recomputed from the Client's **Billable Rate**. Not allowed for **Invoiced Entries** or the **Running Timer**. Neither half is treated as moved (calendar dates stay as implied by the original start/end and the split instant).
 _Avoid_: cut, break, divide (in product copy — the action is **Split entry**)
 

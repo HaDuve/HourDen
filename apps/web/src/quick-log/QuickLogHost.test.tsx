@@ -79,6 +79,7 @@ function runningEntry(overrides: Partial<TimeEntry> = {}): TimeEntry {
     durationMinutes: 0,
     invoiced: false,
     locked: false,
+    originalStartedAt: null,
     ...overrides,
   };
 }

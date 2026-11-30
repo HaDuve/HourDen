@@ -33,6 +33,7 @@ describe("RunningTimerProvider", () => {
               durationMinutes: 0,
               invoiced: false,
               locked: false,
+              originalStartedAt: null,
             },
           }),
         });
@@ -129,6 +130,7 @@ describe("RunningTimerProvider", () => {
               durationMinutes: 0,
               invoiced: false,
               locked: false,
+              originalStartedAt: null,
             },
           }),
         });

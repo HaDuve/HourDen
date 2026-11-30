@@ -262,4 +262,11 @@ export const MIGRATIONS: Migration[] = [
         ADD COLUMN IF NOT EXISTS billing_cycle_end date;
     `,
   },
+  {
+    id: "018_time_entry_original_started_at",
+    sql: `
+      ALTER TABLE time_entries
+        ADD COLUMN IF NOT EXISTS original_started_at timestamptz;
+    `,
+  },
 ] as const;

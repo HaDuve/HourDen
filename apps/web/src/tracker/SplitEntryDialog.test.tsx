@@ -20,6 +20,7 @@ const entry: TimeEntry = {
   durationMinutes: 120,
   invoiced: false,
   locked: false,
+  originalStartedAt: null,
 };
 
 describe("SplitEntryDialog", () => {

@@ -24,13 +24,46 @@ import {
   stopTimer,
   updateTimeEntry,
 } from "./db/time-entries.js";
+import {
+  moveEntriesBack,
+  restoreEntryDates,
+} from "./db/time-entry-moves.js";
 import { getWorkspaceCalendarTimezone } from "./db/workspaces.js";
 import {
   notifyRunningTimerChanged,
   notifyTimerMutation,
   notifyTrackerEntriesChanged,
 } from "./events/notify-tracker.js";
+import {
+  buildMoveToNextPeriodPlan,
+  executeMoveToNextPeriod,
+} from "./move-to-next-period.js";
 import { getCurrentWorkspaceId } from "./workspace.js";
+
+function movePlanErrorResponse(
+  c: { json: (data: unknown, status?: number) => Response },
+  error: string,
+) {
+  if (error === "empty") {
+    return c.json({ error: "entryIds is required" }, 400);
+  }
+  if (error === "not_found") {
+    return c.json({ error: "Time Entry not found" }, 404);
+  }
+  if (error === "running") {
+    return c.json({ error: "Running Timer cannot be moved" }, 409);
+  }
+  if (error === "invoiced") {
+    return c.json({ error: "Invoiced Time Entry cannot be moved" }, 409);
+  }
+  if (error === "target_period_invoiced") {
+    return c.json(
+      { error: "Target Billing Period was invoiced; refresh and try again" },
+      409,
+    );
+  }
+  return c.json({ error: "Cannot move Time Entry" }, 400);
+}
 
 async function readJsonBody<T>(
   c: { req: { json: () => Promise<T> }; json: (data: unknown, status?: number) => Response },
@@ -138,6 +171,115 @@ export function createTimeEntriesRouter(pool: Pool) {
     const timeZone = await getWorkspaceCalendarTimezone(pool, workspaceId);
     const entries = await listTimeEntriesForDate(pool, workspaceId, date, timeZone);
     return c.json({ entries });
+  });
+
+  router.post("/move-to-next-period/preview", async (c) => {
+    const body = await readJsonBody<{ entryIds?: string[] }>(c);
+    if (body instanceof Response) return body;
+    const plan = await buildMoveToNextPeriodPlan(
+      pool,
+      getCurrentWorkspaceId(),
+      body.entryIds ?? [],
+    );
+    if (!plan.ok) return movePlanErrorResponse(c, plan.error);
+    return c.json({ moves: plan.plans });
+  });
+
+  router.post("/move-to-next-period", async (c) => {
+    const body = await readJsonBody<{ entryIds?: string[] }>(c);
+    if (body instanceof Response) return body;
+    const result = await executeMoveToNextPeriod(
+      pool,
+      getCurrentWorkspaceId(),
+      body.entryIds ?? [],
+    );
+    if (!result.ok) return movePlanErrorResponse(c, result.error);
+
+    notifyTrackerEntriesChanged(getCurrentWorkspaceId());
+    const planById = new Map(result.plans.map((plan) => [plan.id, plan]));
+    return c.json({
+      entries: result.moves.map((move) => move.entry),
+      moves: result.moves.map((move) => {
+        const plan = planById.get(move.id)!;
+        return {
+          id: move.id,
+          previousStartedAt: move.previousStartedAt,
+          previousEndedAt: move.previousEndedAt,
+          previousOriginalStartedAt: move.previousOriginalStartedAt,
+          fromStartedAt: plan.fromStartedAt,
+          toStartedAt: plan.toStartedAt,
+          targetPeriod: plan.targetPeriod,
+          skippedInvoices: plan.skippedInvoices,
+        };
+      }),
+    });
+  });
+
+  router.post("/restore-dates", async (c) => {
+    const body = await readJsonBody<{
+      entries?: Array<{
+        id: string;
+        startedAt: string;
+        endedAt: string;
+        originalStartedAt: string | null;
+      }>;
+    }>(c);
+    if (body instanceof Response) return body;
+    const restores = body.entries ?? [];
+    if (restores.length === 0) {
+      return c.json({ error: "entries is required" }, 400);
+    }
+
+    const result = await restoreEntryDates(
+      pool,
+      getCurrentWorkspaceId(),
+      restores,
+    );
+    if (result === "not_found") {
+      return c.json({ error: "Time Entry not found" }, 404);
+    }
+    if (result === "invoiced") {
+      return c.json({ error: "Invoiced Time Entry cannot be restored" }, 409);
+    }
+    if (result === "running") {
+      return c.json({ error: "Running Timer cannot be restored" }, 409);
+    }
+    if (result === "invalid_range") {
+      return c.json({ error: "endedAt must be after startedAt" }, 400);
+    }
+
+    notifyTrackerEntriesChanged(getCurrentWorkspaceId());
+    return c.json({ entries: result });
+  });
+
+  router.post("/move-back", async (c) => {
+    const body = await readJsonBody<{ entryIds?: string[] }>(c);
+    if (body instanceof Response) return body;
+    const entryIds = body.entryIds ?? [];
+    if (entryIds.length === 0) {
+      return c.json({ error: "entryIds is required" }, 400);
+    }
+
+    const result = await moveEntriesBack(
+      pool,
+      getCurrentWorkspaceId(),
+      entryIds,
+    );
+    if (result === "not_found") {
+      return c.json({ error: "Time Entry not found" }, 404);
+    }
+    if (result === "invoiced") {
+      return c.json({ error: "Invoiced Time Entry cannot be moved back" }, 409);
+    }
+    if (result === "running") {
+      return c.json({ error: "Running Timer cannot be moved back" }, 409);
+    }
+    if (result === "not_moved") {
+      return c.json({ error: "Time Entry was not moved" }, 409);
+    }
+
+    notifyTrackerEntriesChanged(getCurrentWorkspaceId());
+    return c.json({ entries: result });
   });
 
   router.post("/timer", async (c) => {

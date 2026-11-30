@@ -32,6 +32,16 @@ export {
   suggestClientBillingPeriods,
 } from "./billing-cycle.js";
 export type {
+  MoveInvoiceRef,
+  MovePeriodPlan,
+  SkippedInvoice,
+} from "./move-to-next-period.js";
+export {
+  periodContainingDate,
+  planMoveToNextPeriod,
+  shiftEntryInstantsToDate,
+} from "./move-to-next-period.js";
+export type {
   Project,
   CreateProjectInput,
   UpdateProjectInput,

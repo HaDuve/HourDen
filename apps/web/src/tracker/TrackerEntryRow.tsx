@@ -32,6 +32,7 @@ type TrackerEntryRowProps = {
   formatDurationMinutes: (minutes: number) => string;
   formatCurrency: (amount: number) => string;
   formatDateTime: (iso: string) => string;
+  formatMovedFromDate?: (iso: string) => string;
   /** Live Counter digits when this row is the Running Timer. */
   liveDuration?: string | null;
   /** Brief Day Ribbon selection highlight. */
@@ -39,10 +40,13 @@ type TrackerEntryRowProps = {
   /** Paired hover with the Day Ribbon block (quieter than click highlight). */
   hovered?: boolean;
   onHoverChange?: (entryId: string | null) => void;
+  selected?: boolean;
+  onSelectedChange?: (selected: boolean) => void;
   saving: boolean;
   onPatch: (patch: UpdateTimeEntryInput) => Promise<void>;
   onSplit: (splitAt: string) => Promise<void>;
   onDelete: () => void;
+  onMoveBack?: () => void;
   onMobileEdit: () => void;
 };
 
@@ -73,18 +77,23 @@ export function TrackerEntryRow({
   formatDurationMinutes,
   formatCurrency,
   formatDateTime,
+  formatMovedFromDate,
   liveDuration = null,
   highlighted = false,
   hovered = false,
   onHoverChange,
+  selected = false,
+  onSelectedChange,
   saving,
   onPatch,
   onSplit,
   onDelete,
+  onMoveBack,
   onMobileEdit,
 }: TrackerEntryRowProps) {
   const { t } = useTranslation();
   const frozen = entry.locked || entry.isRunning;
+  const selectable = !entry.isRunning && !entry.invoiced && Boolean(onSelectedChange);
   const durationDisplay = entry.isRunning && liveDuration
     ? liveDuration
     : formatDurationMinutes(entry.durationMinutes);
@@ -255,6 +264,17 @@ export function TrackerEntryRow({
             : ""
       }`}
     >
+      {selectable ? (
+        <div className="pt-1">
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={(event) => onSelectedChange?.(event.target.checked)}
+            aria-label={t("tracker.selectEntry")}
+            className="size-4 accent-accent"
+          />
+        </div>
+      ) : null}
       <div className="min-w-0 flex-1" title={lockedReadOnlyHelp}>
         {isMobile && !frozen ? (
           <button
@@ -477,6 +497,13 @@ export function TrackerEntryRow({
         {!entry.billableComplete && !entry.isRunning && (
           <p className={`mt-1 ${metaTextClass}`}>{t("tracker.incomplete")}</p>
         )}
+        {entry.originalStartedAt && formatMovedFromDate ? (
+          <p className={`mt-1 ${metaTextClass}`}>
+            {t("tracker.movedFrom", {
+              date: formatMovedFromDate(entry.originalStartedAt),
+            })}
+          </p>
+        ) : null}
       </div>
 
       <div className="flex shrink-0 items-start gap-2">
@@ -507,7 +534,22 @@ export function TrackerEntryRow({
             {t("tracker.invoiced")}
           </button>
         ) : !entry.isRunning ? (
-          <>
+          <div className="flex flex-col items-end gap-1">
+            {entry.originalStartedAt && onMoveBack && !entry.invoiced ? (
+              <button
+                type="button"
+                onClick={onMoveBack}
+                disabled={saving}
+                aria-label={t("tracker.moveBack")}
+                className={
+                  isMobile
+                    ? "rounded-md px-2 py-1.5 text-sm text-muted hover:bg-surface-hover hover:text-content"
+                    : "rounded-md px-2 py-1.5 text-sm text-muted opacity-0 hover:bg-surface-hover hover:text-content focus:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
+                }
+              >
+                {t("tracker.moveBack")}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => setSplitOpen(true)}
@@ -543,7 +585,7 @@ export function TrackerEntryRow({
             >
               {isMobile ? "…" : t("common.delete")}
             </button>
-          </>
+          </div>
         ) : null}
       </div>
 

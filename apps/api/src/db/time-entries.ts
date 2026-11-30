@@ -9,7 +9,7 @@ import type {
 import { splitRejectionReason } from "@hourden/domain";
 import type { Pool } from "pg";
 
-type TimeEntryRow = {
+export type TimeEntryRow = {
   id: string;
   project_id: string | null;
   started_at: Date;
@@ -19,6 +19,7 @@ type TimeEntryRow = {
   billable: boolean;
   amount: string | null;
   invoice_id: string | null;
+  original_started_at: Date | null;
   invoice_status?: string | null;
 };
 
@@ -31,7 +32,7 @@ function isBillableComplete(row: TimeEntryRow): boolean {
   return row.ended_at !== null && Boolean(row.description?.trim());
 }
 
-function rowToTimeEntry(row: TimeEntryRow, now = new Date()): TimeEntry {
+export function rowToTimeEntry(row: TimeEntryRow, now = new Date()): TimeEntry {
   return {
     id: row.id,
     projectId: row.project_id,
@@ -46,6 +47,7 @@ function rowToTimeEntry(row: TimeEntryRow, now = new Date()): TimeEntry {
     durationMinutes: durationMinutes(row.started_at, row.ended_at, now),
     invoiced: row.invoice_id !== null,
     locked: row.invoice_status === "sent",
+    originalStartedAt: row.original_started_at?.toISOString() ?? null,
   };
 }
 
@@ -127,7 +129,8 @@ async function getTimeEntryRow(
         tags,
         billable,
         amount,
-        invoice_id
+        invoice_id,
+        original_started_at
       FROM time_entries
       WHERE id = $1 AND workspace_id = $2
     `,
@@ -185,7 +188,8 @@ export async function startTimer(
           tags,
           billable,
           amount,
-          invoice_id
+          invoice_id,
+          original_started_at
         FROM time_entries
         WHERE workspace_id = $1 AND ended_at IS NULL
         FOR UPDATE
@@ -209,7 +213,8 @@ export async function startTimer(
             tags,
             billable,
             amount,
-            invoice_id
+            invoice_id,
+            original_started_at
         `,
         [current.id, workspaceId],
       );
@@ -243,7 +248,8 @@ export async function startTimer(
           tags,
           billable,
           amount,
-          invoice_id
+          invoice_id,
+          original_started_at
       `,
       [
         workspaceId,
@@ -278,7 +284,8 @@ export async function getRunningTimer(
         tags,
         billable,
         amount,
-        invoice_id
+        invoice_id,
+        original_started_at
       FROM time_entries
       WHERE workspace_id = $1 AND ended_at IS NULL
       LIMIT 1
@@ -334,7 +341,8 @@ export async function stopTimer(
         tags,
         billable,
         amount,
-        invoice_id
+        invoice_id,
+        original_started_at
     `,
     [entryId, workspaceId, endedAt, description, amount],
   );
@@ -368,6 +376,7 @@ export async function createManualEntry(
     billable: input.billable ?? true,
     amount: null,
     invoice_id: null,
+    original_started_at: null,
   };
   const amount = await computeStoredAmount(pool, workspaceId, row);
 
@@ -393,7 +402,8 @@ export async function createManualEntry(
         tags,
         billable,
         amount,
-        invoice_id
+        invoice_id,
+        original_started_at
     `,
     [
       workspaceId,
@@ -427,6 +437,7 @@ export async function listTrackerTimeEntries(
         te.billable,
         te.amount,
         te.invoice_id,
+        te.original_started_at,
         i.status AS invoice_status
       FROM time_entries te
       LEFT JOIN invoices i ON i.id = te.invoice_id
@@ -458,6 +469,7 @@ export async function listTimeEntriesForDate(
         te.billable,
         te.amount,
         te.invoice_id,
+        te.original_started_at,
         i.status AS invoice_status
       FROM time_entries te
       LEFT JOIN invoices i ON i.id = te.invoice_id
@@ -491,6 +503,7 @@ export async function listTimeEntriesForDateRange(
         te.billable,
         te.amount,
         te.invoice_id,
+        te.original_started_at,
         i.status AS invoice_status
       FROM time_entries te
       LEFT JOIN invoices i ON i.id = te.invoice_id
@@ -540,6 +553,7 @@ export async function listMonthReadinessEntriesForRange(
         te.billable,
         te.amount,
         te.invoice_id,
+        te.original_started_at,
         i.status AS invoice_status
       FROM time_entries te
       LEFT JOIN projects p ON p.id = te.project_id
@@ -688,7 +702,8 @@ export async function updateTimeEntry(
         tags,
         billable,
         amount,
-        invoice_id
+        invoice_id,
+        original_started_at
     `,
     values,
   );
@@ -712,7 +727,8 @@ export async function updateTimeEntry(
           tags,
           billable,
           amount,
-          invoice_id
+          invoice_id,
+          original_started_at
       `,
       [entryId, workspaceId, amount],
     );
@@ -768,7 +784,8 @@ export async function splitTimeEntry(
           tags,
           billable,
           amount,
-          invoice_id
+          invoice_id,
+          original_started_at
         FROM time_entries
         WHERE id = $1 AND workspace_id = $2
         FOR UPDATE
@@ -820,7 +837,8 @@ export async function splitTimeEntry(
           tags,
           billable,
           amount,
-          invoice_id
+          invoice_id,
+          original_started_at
       `,
       [entryId, workspaceId, splitAt, firstAmount],
     );
@@ -835,6 +853,7 @@ export async function splitTimeEntry(
       billable: existing.billable,
       amount: null,
       invoice_id: null,
+      original_started_at: null,
     };
     const secondAmount = await computeStoredAmount(pool, workspaceId, secondDraft);
 
@@ -860,7 +879,8 @@ export async function splitTimeEntry(
           tags,
           billable,
           amount,
-          invoice_id
+          invoice_id,
+          original_started_at
       `,
       [
         workspaceId,
