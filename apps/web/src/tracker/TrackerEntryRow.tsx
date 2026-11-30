@@ -1,7 +1,7 @@
 import type { DescriptionSuggestion, TimeEntry, UpdateTimeEntryInput } from "@hourden/domain";
 import Calendar from "lucide-react/icons/calendar";
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { DescriptionAutocomplete } from "../DescriptionAutocomplete.js";
 import {
   inputClass,
@@ -13,6 +13,7 @@ import {
 } from "../layout/ui-classes.js";
 import type { ProjectClientGroup } from "./groupProjectsByClient.js";
 import { ProjectColorSwatch } from "./ProjectColorSwatch.js";
+import { SplitEntryDialog } from "./SplitEntryDialog.js";
 import {
   localDateAndTimeToIso,
   localDateValue,
@@ -43,6 +44,7 @@ type TrackerEntryRowProps = {
   onSelectedChange?: (selected: boolean) => void;
   saving: boolean;
   onPatch: (patch: UpdateTimeEntryInput) => Promise<void>;
+  onSplit: (splitAt: string) => Promise<void>;
   onDelete: () => void;
   onMoveBack?: () => void;
   onMobileEdit: () => void;
@@ -84,6 +86,7 @@ export function TrackerEntryRow({
   onSelectedChange,
   saving,
   onPatch,
+  onSplit,
   onDelete,
   onMoveBack,
   onMobileEdit,
@@ -101,8 +104,13 @@ export function TrackerEntryRow({
   const lockedReadOnlyHelp = entry.locked
     ? t("tracker.invoicedReadOnlyHelp")
     : undefined;
+  const splitDisabledReason = entry.invoiced
+    ? t("tracker.splitDisabledInvoiced")
+    : undefined;
+  const splitDisabledReasonId = useId();
 
   const [activeField, setActiveField] = useState<EditableField | null>(null);
+  const [splitOpen, setSplitOpen] = useState(false);
   const [descriptionDraft, setDescriptionDraft] = useState(entry.description ?? "");
   const [projectDraft, setProjectDraft] = useState(entry.projectId ?? "");
   const [startTimeDraft, setStartTimeDraft] = useState(
@@ -544,6 +552,28 @@ export function TrackerEntryRow({
             ) : null}
             <button
               type="button"
+              onClick={() => setSplitOpen(true)}
+              disabled={saving || Boolean(splitDisabledReason)}
+              aria-label={t("tracker.splitEntry")}
+              aria-describedby={
+                splitDisabledReason ? splitDisabledReasonId : undefined
+              }
+              title={splitDisabledReason}
+              className={
+                isMobile
+                  ? "rounded-md px-2 py-1.5 text-sm text-muted hover:bg-surface-hover hover:text-content disabled:cursor-not-allowed disabled:opacity-50"
+                  : "rounded-md px-2 py-1.5 text-sm text-muted opacity-0 hover:bg-surface-hover hover:text-content focus:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
+              }
+            >
+              {isMobile ? t("tracker.split") : t("tracker.splitEntry")}
+            </button>
+            {splitDisabledReason ? (
+              <span id={splitDisabledReasonId} className="sr-only">
+                {splitDisabledReason}
+              </span>
+            ) : null}
+            <button
+              type="button"
               onClick={onDelete}
               disabled={saving}
               aria-label={t("common.delete")}
@@ -560,6 +590,14 @@ export function TrackerEntryRow({
       </div>
 
       <span className="sr-only">{rowSummaryLabel}</span>
+
+      {splitOpen && entry.endedAt ? (
+        <SplitEntryDialog
+          entry={entry}
+          onClose={() => setSplitOpen(false)}
+          onConfirm={onSplit}
+        />
+      ) : null}
     </li>
   );
 }

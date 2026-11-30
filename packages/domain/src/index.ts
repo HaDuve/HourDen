@@ -55,6 +55,15 @@ export type {
   DescriptionSuggestion,
 } from "./time-entry.js";
 export type {
+  SplitTimeEntryInput,
+  SplitRejection,
+} from "./time-entry-split.js";
+export {
+  defaultSplitAt,
+  isValidSplitAt,
+  splitRejectionReason,
+} from "./time-entry-split.js";
+export type {
   ReportLineInput,
   GroupedReportLine,
   ClientReportInput,

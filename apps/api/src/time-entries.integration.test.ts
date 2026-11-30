@@ -1290,4 +1290,220 @@ describeWithAuthenticatedWorkspace("Time Entry API", (getWorkspace) => {
     );
     expect(restoreRes.status).toBe(400);
   });
+
+  it("splits a stopped entry at a clock time into two halves with recomputed amounts", async () => {
+    const client = await createClient(getWorkspace().app, "Split Client", 60);
+    const project = await createProject(getWorkspace().app, client.id, "Split Project");
+
+    const created = await (
+      await getWorkspace().app.request("/api/time-entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: project.id,
+          startedAt: "2026-07-02T08:00:00.000Z",
+          endedAt: "2026-07-02T10:00:00.000Z",
+          description: "Long block",
+          tags: ["Development"],
+          billable: true,
+        }),
+      })
+    ).json();
+
+    expect(created.amount).toBe(120);
+    expect(created.durationMinutes).toBe(120);
+
+    const streamRes = await getWorkspace().app.request(
+      "/api/events",
+      withSessionCookie({}, getWorkspace().sessionCookie),
+    );
+    expect(streamRes.status).toBe(200);
+    const reader = streamRes.body?.getReader();
+    if (!reader) {
+      throw new Error("Expected SSE response body");
+    }
+
+    const splitRes = await getWorkspace().app.request(
+      `/api/time-entries/${created.id}/split`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ splitAt: "2026-07-02T09:00:00.000Z" }),
+      },
+    );
+    expect(splitRes.status).toBe(200);
+    const body = (await splitRes.json()) as {
+      first: {
+        id: string;
+        startedAt: string;
+        endedAt: string;
+        description: string;
+        tags: string[];
+        billable: boolean;
+        projectId: string;
+        amount: number;
+        durationMinutes: number;
+      };
+      second: {
+        id: string;
+        startedAt: string;
+        endedAt: string;
+        description: string;
+        tags: string[];
+        billable: boolean;
+        projectId: string;
+        amount: number;
+        durationMinutes: number;
+      };
+    };
+
+    expect(body.first).toMatchObject({
+      id: created.id,
+      projectId: project.id,
+      startedAt: "2026-07-02T08:00:00.000Z",
+      endedAt: "2026-07-02T09:00:00.000Z",
+      description: "Long block",
+      tags: ["Development"],
+      billable: true,
+      durationMinutes: 60,
+      amount: 60,
+    });
+    expect(body.second).toMatchObject({
+      projectId: project.id,
+      startedAt: "2026-07-02T09:00:00.000Z",
+      endedAt: "2026-07-02T10:00:00.000Z",
+      description: "Long block",
+      tags: ["Development"],
+      billable: true,
+      durationMinutes: 60,
+      amount: 60,
+    });
+    expect(body.second.id).not.toBe(created.id);
+    expect(body.first.durationMinutes + body.second.durationMinutes).toBe(120);
+
+    const event = await readNextSseEvent(reader);
+    expect(event.event).toBe("today-changed");
+    await reader.cancel();
+
+    const listRes = await getWorkspace().app.request("/api/time-entries?date=2026-07-02");
+    const { entries } = (await listRes.json()) as {
+      entries: { id: string; startedAt: string; endedAt: string | null }[];
+    };
+    const ids = entries.map((e) => e.id);
+    expect(ids).toContain(body.first.id);
+    expect(ids).toContain(body.second.id);
+    expect(ids.filter((id) => id === created.id)).toHaveLength(1);
+  });
+
+  it("rejects split for Running Timer, Invoiced Entry, and boundary splitAt", async () => {
+    const running = await (
+      await getWorkspace().app.request("/api/time-entries/timer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ description: "Running" }),
+      })
+    ).json();
+
+    const runningSplit = await getWorkspace().app.request(
+      `/api/time-entries/${running.id}/split`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ splitAt: new Date().toISOString() }),
+      },
+    );
+    expect(runningSplit.status).toBe(409);
+    expect(await runningSplit.json()).toEqual({
+      error: "Cannot split the Running Timer",
+    });
+
+    const client = await createClient(getWorkspace().app, "Invoiced Split", 60);
+    const created = await (
+      await getWorkspace().app.request("/api/time-entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          startedAt: "2026-07-03T08:00:00.000Z",
+          endedAt: "2026-07-03T10:00:00.000Z",
+          description: "Invoiced block",
+        }),
+      })
+    ).json();
+
+    const startBoundary = await getWorkspace().app.request(
+      `/api/time-entries/${created.id}/split`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ splitAt: "2026-07-03T08:00:00.000Z" }),
+      },
+    );
+    expect(startBoundary.status).toBe(400);
+    expect(await startBoundary.json()).toEqual({
+      error: "splitAt must be strictly inside the Time Entry",
+    });
+
+    const endBoundary = await getWorkspace().app.request(
+      `/api/time-entries/${created.id}/split`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ splitAt: "2026-07-03T10:00:00.000Z" }),
+      },
+    );
+    expect(endBoundary.status).toBe(400);
+    expect(await endBoundary.json()).toEqual({
+      error: "splitAt must be strictly inside the Time Entry",
+    });
+
+    const outsideInterval = await getWorkspace().app.request(
+      `/api/time-entries/${created.id}/split`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ splitAt: "2026-07-03T11:00:00.000Z" }),
+      },
+    );
+    expect(outsideInterval.status).toBe(400);
+    expect(await outsideInterval.json()).toEqual({
+      error: "splitAt must be strictly inside the Time Entry",
+    });
+
+    const invoice = await getWorkspace().pool.query<{ id: string }>(
+      `
+        INSERT INTO invoices (
+          workspace_id,
+          client_id,
+          invoice_number,
+          period_start,
+          period_end,
+          invoice_date,
+          due_date,
+          total_amount,
+          total_duration_minutes,
+          status
+        )
+        VALUES ($1, $2, '2026099', '2026-07-01', '2026-07-31', '2026-07-31', '2026-08-14', 60, 60, 'issued')
+        RETURNING id
+      `,
+      [DEFAULT_WORKSPACE_ID, client.id],
+    );
+    await getWorkspace().pool.query("UPDATE time_entries SET invoice_id = $1 WHERE id = $2", [
+      invoice.rows[0]!.id,
+      created.id,
+    ]);
+
+    const invoicedSplit = await getWorkspace().app.request(
+      `/api/time-entries/${created.id}/split`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ splitAt: "2026-07-03T09:00:00.000Z" }),
+      },
+    );
+    expect(invoicedSplit.status).toBe(409);
+    expect(await invoicedSplit.json()).toEqual({
+      error: "Invoiced Time Entry cannot be split",
+    });
+  });
 });

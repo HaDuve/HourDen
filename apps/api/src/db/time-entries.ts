@@ -6,6 +6,7 @@ import type {
   TimeEntry,
   UpdateTimeEntryInput,
 } from "@hourden/domain";
+import { splitRejectionReason } from "@hourden/domain";
 import type { Pool } from "pg";
 
 export type TimeEntryRow = {
@@ -753,4 +754,155 @@ export async function deleteTimeEntry(
     [entryId, workspaceId],
   );
   return "deleted";
+}
+
+export type SplitTimeEntryResult =
+  | { first: TimeEntry; second: TimeEntry }
+  | "not_found"
+  | "running"
+  | "invoiced"
+  | "invalid_split_at";
+
+export async function splitTimeEntry(
+  pool: Pool,
+  workspaceId: string,
+  entryId: string,
+  splitAtIso: string,
+): Promise<SplitTimeEntryResult> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const locked = await client.query<TimeEntryRow>(
+      `
+        SELECT
+          id,
+          project_id,
+          started_at,
+          ended_at,
+          description,
+          tags,
+          billable,
+          amount,
+          invoice_id,
+          original_started_at
+        FROM time_entries
+        WHERE id = $1 AND workspace_id = $2
+        FOR UPDATE
+      `,
+      [entryId, workspaceId],
+    );
+
+    const existing = locked.rows[0];
+    if (!existing) {
+      await client.query("ROLLBACK");
+      return "not_found";
+    }
+
+    const rejection = splitRejectionReason({
+      isRunning: existing.ended_at === null,
+      invoiced: existing.invoice_id !== null,
+      startedAt: existing.started_at.toISOString(),
+      endedAt: existing.ended_at?.toISOString() ?? null,
+      splitAt: splitAtIso,
+    });
+    if (rejection) {
+      await client.query("ROLLBACK");
+      return rejection;
+    }
+
+    const splitAt = new Date(splitAtIso);
+    const originalEndedAt = existing.ended_at!;
+
+    const firstDraft: TimeEntryRow = {
+      ...existing,
+      ended_at: splitAt,
+    };
+    const firstAmount = await computeStoredAmount(pool, workspaceId, firstDraft);
+
+    const firstResult = await client.query<TimeEntryRow>(
+      `
+        UPDATE time_entries
+        SET
+          ended_at = $3,
+          amount = $4,
+          updated_at = now()
+        WHERE id = $1 AND workspace_id = $2
+        RETURNING
+          id,
+          project_id,
+          started_at,
+          ended_at,
+          description,
+          tags,
+          billable,
+          amount,
+          invoice_id,
+          original_started_at
+      `,
+      [entryId, workspaceId, splitAt, firstAmount],
+    );
+
+    const secondDraft: TimeEntryRow = {
+      id: "",
+      project_id: existing.project_id,
+      started_at: splitAt,
+      ended_at: originalEndedAt,
+      description: existing.description,
+      tags: existing.tags ?? [],
+      billable: existing.billable,
+      amount: null,
+      invoice_id: null,
+      original_started_at: null,
+    };
+    const secondAmount = await computeStoredAmount(pool, workspaceId, secondDraft);
+
+    const secondResult = await client.query<TimeEntryRow>(
+      `
+        INSERT INTO time_entries (
+          workspace_id,
+          project_id,
+          started_at,
+          ended_at,
+          description,
+          tags,
+          billable,
+          amount
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        RETURNING
+          id,
+          project_id,
+          started_at,
+          ended_at,
+          description,
+          tags,
+          billable,
+          amount,
+          invoice_id,
+          original_started_at
+      `,
+      [
+        workspaceId,
+        existing.project_id,
+        splitAt,
+        originalEndedAt,
+        existing.description,
+        existing.tags ?? [],
+        existing.billable,
+        secondAmount,
+      ],
+    );
+
+    await client.query("COMMIT");
+    return {
+      first: rowToTimeEntry(firstResult.rows[0]!),
+      second: rowToTimeEntry(secondResult.rows[0]!),
+    };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }

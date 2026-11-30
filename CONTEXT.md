@@ -54,6 +54,9 @@ _Avoid_: defer, reschedule (unqualified), soft move (dates are rewritten)
 **Moved Entry** — a Time Entry whose start was rewritten by **Move to next period**. Remembers the earliest original start (`original_started_at`) across repeated moves; Tracker shows a quiet "moved from …" note. **Move back** restores that original start (duration preserved) and clears the memory; batch **Undo** after a move restores each entry's immediate pre-move timestamps. Both are rejected once the entry is an **Invoiced Entry**.
 _Avoid_: deferred entry, rescheduled entry
 
+**Split** (Time Entry) — replace one stopped Time Entry with two contiguous halves at a chosen clock time strictly inside its interval (default: midpoint). Both halves keep Project, Description, Tags, and billable flag; amounts are recomputed from the Client's **Billable Rate**. Not allowed for **Invoiced Entries** or the **Running Timer**. Neither half is treated as moved (calendar dates stay as implied by the original start/end and the split instant).
+_Avoid_: cut, break, divide (in product copy — the action is **Split entry**)
+
 **Live Counter** — the always-current elapsed time of the **Running Timer** as seen by the Operator: it advances second-by-second on the device viewing it, and reflects starts/stops made on any other device the same **User** has open on that **Workspace**. Because only one Running Timer exists per Workspace, starting a timer on one device stops it on the others (last-start-wins), and every open device converges on the same timer state.
 _Avoid_: stopwatch (the visual widget), polling (the mechanism)
 
