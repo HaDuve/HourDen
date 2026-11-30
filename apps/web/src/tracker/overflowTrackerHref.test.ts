@@ -11,7 +11,7 @@ describe("overflowTrackerHref", () => {
         overCapByHours: 6.5,
       }),
     ).toBe(
-      "/tracker?overflowClientId=c0000000-0000-4000-8000-000000000001&overflowFrom=2026-11-01&overflowTo=2026-11-30&overCapByHours=6.5",
+      "/tracker?organize=1&overflowClientId=c0000000-0000-4000-8000-000000000001&overflowFrom=2026-11-01&overflowTo=2026-11-30&overCapByHours=6.5",
     );
   });
 });

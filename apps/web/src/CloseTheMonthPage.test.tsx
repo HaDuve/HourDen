@@ -122,7 +122,7 @@ describe("CloseTheMonthPage", () => {
       screen.getByRole("link", { name: /Select overflow/i }),
     ).toHaveAttribute(
       "href",
-      `/tracker?overflowClientId=${bandaoId}&overflowFrom=2026-10-01&overflowTo=2026-10-31&overCapByHours=6.5`,
+      `/tracker?organize=1&overflowClientId=${bandaoId}&overflowFrom=2026-10-01&overflowTo=2026-10-31&overCapByHours=6.5`,
     );
   });
 

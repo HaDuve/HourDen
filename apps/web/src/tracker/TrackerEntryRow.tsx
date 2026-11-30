@@ -44,6 +44,8 @@ type TrackerEntryRowProps = {
   onSelectedChange?: (selected: boolean) => void;
   /** Planned auto-split for Select overflow (display only until Move). */
   plannedSplit?: { splitAt: string; moveHours: number } | null;
+  /** Split entry row action — only in Tracker organize mode. */
+  allowSplit?: boolean;
   saving: boolean;
   onPatch: (patch: UpdateTimeEntryInput) => Promise<void>;
   onSplit: (splitAt: string) => Promise<void>;
@@ -87,6 +89,7 @@ export function TrackerEntryRow({
   selected = false,
   onSelectedChange,
   plannedSplit = null,
+  allowSplit = false,
   saving,
   onPatch,
   onSplit,
@@ -564,27 +567,31 @@ export function TrackerEntryRow({
                 {t("tracker.moveBack")}
               </button>
             ) : null}
-            <button
-              type="button"
-              onClick={() => setSplitOpen(true)}
-              disabled={saving || Boolean(splitDisabledReason)}
-              aria-label={t("tracker.splitEntry")}
-              aria-describedby={
-                splitDisabledReason ? splitDisabledReasonId : undefined
-              }
-              title={splitDisabledReason}
-              className={
-                isMobile
-                  ? "rounded-md px-2 py-1.5 text-sm text-muted hover:bg-surface-hover hover:text-content disabled:cursor-not-allowed disabled:opacity-50"
-                  : "rounded-md px-2 py-1.5 text-sm text-muted opacity-0 hover:bg-surface-hover hover:text-content focus:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
-              }
-            >
-              {isMobile ? t("tracker.split") : t("tracker.splitEntry")}
-            </button>
-            {splitDisabledReason ? (
-              <span id={splitDisabledReasonId} className="sr-only">
-                {splitDisabledReason}
-              </span>
+            {allowSplit ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setSplitOpen(true)}
+                  disabled={saving || Boolean(splitDisabledReason)}
+                  aria-label={t("tracker.splitEntry")}
+                  aria-describedby={
+                    splitDisabledReason ? splitDisabledReasonId : undefined
+                  }
+                  title={splitDisabledReason}
+                  className={
+                    isMobile
+                      ? "rounded-md px-2 py-1.5 text-sm text-muted hover:bg-surface-hover hover:text-content disabled:cursor-not-allowed disabled:opacity-50"
+                      : "rounded-md px-2 py-1.5 text-sm text-muted opacity-0 hover:bg-surface-hover hover:text-content focus:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  }
+                >
+                  {isMobile ? t("tracker.split") : t("tracker.splitEntry")}
+                </button>
+                {splitDisabledReason ? (
+                  <span id={splitDisabledReasonId} className="sr-only">
+                    {splitDisabledReason}
+                  </span>
+                ) : null}
+              </>
             ) : null}
             <button
               type="button"
