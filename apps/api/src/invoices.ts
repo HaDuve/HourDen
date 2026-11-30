@@ -42,7 +42,7 @@ import {
 } from "./db/invoice-writes.js";
 import { buildIssuedInvoicesZip } from "./invoice-export.js";
 import { invoiceFilename } from "./invoice-path.js";
-import { getClientById, listClients } from "./db/clients.js";
+import { listClients } from "./db/clients.js";
 import { listMonthReadinessEntriesForRange } from "./db/time-entries.js";
 import {
   getWorkspaceCalendarTimezone,
@@ -75,6 +75,7 @@ type InvoiceClient = {
   addressLine2: string;
   invoicePrefix: string | null;
   invoiceNumberSeqBeforeYear: boolean;
+  monthlyHourCap: number | null;
 };
 
 type PreparedInvoice = {
@@ -265,6 +266,7 @@ async function prepareInvoice(
       addressLine2: client.addressLine2,
       invoicePrefix: client.invoicePrefix,
       invoiceNumberSeqBeforeYear: client.invoiceNumberSeqBeforeYear,
+      monthlyHourCap: client.monthlyHourCap,
     },
     range,
     lines,
@@ -909,12 +911,7 @@ export function createInvoicesRouter(pool: Pool) {
     }
     c.header("X-Invoice-Number-Exists", numberExists ? "true" : "false");
 
-    const fullClient = await getClientById(
-      pool,
-      prepared.workspaceId,
-      prepared.client.id,
-    );
-    if (fullClient?.monthlyHourCap != null) {
+    if (prepared.client.monthlyHourCap != null) {
       const timeZone = await getWorkspaceCalendarTimezone(
         pool,
         prepared.workspaceId,
@@ -927,7 +924,7 @@ export function createInvoicesRouter(pool: Pool) {
         timeZone,
       );
       const hourCap = computeMonthlyHourCapStatus(
-        fullClient.monthlyHourCap,
+        prepared.client.monthlyHourCap,
         hourEntries
           .filter((entry) => entry.clientId === prepared.client.id)
           .map((entry) => ({
@@ -937,9 +934,14 @@ export function createInvoicesRouter(pool: Pool) {
           })),
       );
       if (hourCap?.overCapByHours != null) {
-        c.header("X-Monthly-Hour-Cap", String(hourCap.monthlyHourCap));
-        c.header("X-Tracked-Hours", String(hourCap.trackedHours));
-        c.header("X-Over-Cap-By-Hours", String(hourCap.overCapByHours));
+        c.header(
+          "X-Over-Cap-Warning",
+          JSON.stringify({
+            monthlyHourCap: hourCap.monthlyHourCap,
+            trackedHours: hourCap.trackedHours,
+            overCapByHours: hourCap.overCapByHours,
+          }),
+        );
       }
     }
 

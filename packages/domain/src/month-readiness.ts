@@ -7,8 +7,7 @@ export type MonthReadinessEntry = {
   startedAt: string;
   endedAt: string | null;
   amount: number | null;
-  /** Defaults to true when omitted (legacy fixtures). */
-  billable?: boolean;
+  billable: boolean;
   billableComplete: boolean;
   invoiced: boolean;
   description: string | null;
@@ -161,7 +160,7 @@ export function summarizeMonthReadiness(
     acc.hourCapEntries.push({
       startedAt: entry.startedAt,
       endedAt: entry.endedAt,
-      billable: entry.billable ?? true,
+      billable: entry.billable,
     });
 
     acc.stoppedEntryCount += 1;

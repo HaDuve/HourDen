@@ -617,17 +617,34 @@ export default function InvoicesPage() {
           );
         const exists =
           res.headers.get("X-Invoice-Number-Exists") === "true";
-        const overCapHeader = res.headers.get("X-Over-Cap-By-Hours");
-        const trackedHeader = res.headers.get("X-Tracked-Hours");
-        const capHeader = res.headers.get("X-Monthly-Hour-Cap");
-        const nextOverCap =
-          overCapHeader != null && trackedHeader != null && capHeader != null
-            ? {
-                overCapByHours: Number(overCapHeader),
-                trackedHours: Number(trackedHeader),
-                monthlyHourCap: Number(capHeader),
-              }
-            : null;
+        const overCapRaw = res.headers.get("X-Over-Cap-Warning");
+        let nextOverCap: {
+          overCapByHours: number;
+          trackedHours: number;
+          monthlyHourCap: number;
+        } | null = null;
+        if (overCapRaw) {
+          try {
+            const parsed = JSON.parse(overCapRaw) as {
+              overCapByHours?: unknown;
+              trackedHours?: unknown;
+              monthlyHourCap?: unknown;
+            };
+            if (
+              typeof parsed.overCapByHours === "number" &&
+              typeof parsed.trackedHours === "number" &&
+              typeof parsed.monthlyHourCap === "number"
+            ) {
+              nextOverCap = {
+                overCapByHours: parsed.overCapByHours,
+                trackedHours: parsed.trackedHours,
+                monthlyHourCap: parsed.monthlyHourCap,
+              };
+            }
+          } catch {
+            nextOverCap = null;
+          }
+        }
 
         const blob = await res.blob();
         if (requestId !== previewRequestIdRef.current) {

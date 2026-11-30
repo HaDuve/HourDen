@@ -155,14 +155,24 @@ export default function ClientsPage() {
 
   const saveClient = async (event: React.FormEvent) => {
     event.preventDefault();
-    setSaving(true);
     setError(null);
 
     const capTrimmed = form.monthlyHourCap.trim();
+    const monthlyHourCap =
+      capTrimmed === "" ? null : Number(capTrimmed);
+    if (
+      monthlyHourCap !== null &&
+      (!Number.isFinite(monthlyHourCap) || !(monthlyHourCap > 0))
+    ) {
+      setError(t("clients.invalidMonthlyHourCap"));
+      return;
+    }
+
+    setSaving(true);
     const payload = {
       name: form.name.trim(),
       defaultRate: Number(form.defaultRate),
-      monthlyHourCap: capTrimmed === "" ? null : Number(capTrimmed),
+      monthlyHourCap,
       legalName: form.legalName.trim() || null,
       addressLine1: form.addressLine1.trim() || null,
       addressLine2: form.addressLine2.trim() || null,
@@ -376,7 +386,6 @@ export default function ClientsPage() {
                 <span>{t("clients.monthlyHourCap")}</span>
                 <input
                   type="number"
-                  min="0.1"
                   step="0.1"
                   value={form.monthlyHourCap}
                   onChange={(e) =>

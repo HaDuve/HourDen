@@ -177,9 +177,7 @@ function previewPdfResponse(
         'attachment; filename="BAN2026001_30_06_26_Invoice_Hannes_Duve_BANDAO.pdf"',
       ...(overCap
         ? {
-            "X-Over-Cap-By-Hours": String(overCap.overCapByHours),
-            "X-Tracked-Hours": String(overCap.trackedHours),
-            "X-Monthly-Hour-Cap": String(overCap.monthlyHourCap),
+            "X-Over-Cap-Warning": JSON.stringify(overCap),
           }
         : {}),
     },
@@ -337,7 +335,7 @@ describe("InvoicesPage", () => {
     expect(screen.getByLabelText(/^invoice prefix$/i)).toHaveValue("BAN");
   });
 
-  it("shows an over-cap warning banner when preview headers report over-cap hours", async () => {
+  it("shows an over-cap warning banner when preview reports over-cap hours", async () => {
     const fetchMock = createInvoicesPageFetchMock([bandaoClient], (url, init) => {
       if (url === "/api/invoices/preview" && init?.method === "POST") {
         return Promise.resolve(

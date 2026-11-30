@@ -14,6 +14,12 @@ async function readJsonBody<T>(
   }
 }
 
+/** Null/undefined = omit; otherwise must be a finite positive number. */
+function isInvalidMonthlyHourCap(value: unknown): boolean {
+  if (value === undefined || value === null) return false;
+  return typeof value !== "number" || !(value > 0) || !Number.isFinite(value);
+}
+
 export function createClientsRouter(pool: Pool) {
   const router = new Hono();
 
@@ -32,13 +38,7 @@ export function createClientsRouter(pool: Pool) {
     if (typeof body.defaultRate !== "number" || body.defaultRate < 0) {
       return c.json({ error: "defaultRate must be a non-negative number" }, 400);
     }
-    if (
-      body.monthlyHourCap !== undefined &&
-      body.monthlyHourCap !== null &&
-      (typeof body.monthlyHourCap !== "number" ||
-        !(body.monthlyHourCap > 0) ||
-        !Number.isFinite(body.monthlyHourCap))
-    ) {
+    if (isInvalidMonthlyHourCap(body.monthlyHourCap)) {
       return c.json(
         { error: "monthlyHourCap must be a positive number or null" },
         400,
@@ -84,13 +84,7 @@ export function createClientsRouter(pool: Pool) {
     ) {
       return c.json({ error: "defaultRate must be a non-negative number" }, 400);
     }
-    if (
-      body.monthlyHourCap !== undefined &&
-      body.monthlyHourCap !== null &&
-      (typeof body.monthlyHourCap !== "number" ||
-        !(body.monthlyHourCap > 0) ||
-        !Number.isFinite(body.monthlyHourCap))
-    ) {
+    if (isInvalidMonthlyHourCap(body.monthlyHourCap)) {
       return c.json(
         { error: "monthlyHourCap must be a positive number or null" },
         400,
