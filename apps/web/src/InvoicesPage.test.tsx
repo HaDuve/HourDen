@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import i18n from "./i18n/i18n.js";
 import InvoicesPage from "./InvoicesPage.js";
 import { createMatchMediaWithOptions } from "./test/match-media.js";
-import { createPreviewThenBillingMonthConflictHandler } from "./invoices/invoices-page-preview-fetch.js";
+import { createPreviewThenBillingPeriodConflictHandler } from "./invoices/invoices-page-preview-fetch.js";
 import { POST_ISSUE_PREPARE_EMAIL_BLINK_MS } from "./invoices/post-issue-email-handoff.js";
 
 function renderInvoicesPage(initialPath = "/invoices") {
@@ -872,7 +872,7 @@ describe("InvoicesPage", () => {
     });
   });
 
-  it("shows a quiet billing-month conflict in the preview pane", async () => {
+  it("shows a quiet overlapping Billing Period conflict in the preview pane", async () => {
     vi.stubGlobal(
       "fetch",
       createInvoicesPageFetchMock([bandaoClient], (url, init) => {
@@ -880,7 +880,8 @@ describe("InvoicesPage", () => {
           return Promise.resolve(
             new Response(
               JSON.stringify({
-                error: "Invoice already exists for this Client and billing month",
+                error:
+                  "Billing Period overlaps Invoice BAN2026001 (2026-10-25 – 2026-11-21)",
               }),
               { status: 409, headers: { "Content-Type": "application/json" } },
             ),
@@ -897,7 +898,7 @@ describe("InvoicesPage", () => {
     await waitFor(() => {
       expect(
         within(previewRegion()).getByText(
-          /invoice already exists for this client and billing month/i,
+          /billing period overlaps invoice ban2026001/i,
         ),
       ).toBeInTheDocument();
     });
@@ -943,7 +944,7 @@ describe("InvoicesPage", () => {
     });
   });
 
-  it("shows an inline error for a duplicate billing month on issue", async () => {
+  it("shows an inline error for an overlapping Billing Period on issue", async () => {
     vi.stubGlobal(
       "fetch",
       createInvoicesPageFetchMock([bandaoClient], (url, init) => {
@@ -954,7 +955,8 @@ describe("InvoicesPage", () => {
           return Promise.resolve(
             new Response(
               JSON.stringify({
-                error: "Invoice already exists for this Client and billing month",
+                error:
+                  "Billing Period overlaps Invoice BAN2026001 (2026-10-25 – 2026-11-21)",
               }),
               { status: 409, headers: { "Content-Type": "application/json" } },
             ),
@@ -977,7 +979,7 @@ describe("InvoicesPage", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/invoice already exists for this client and billing month/i),
+        screen.getByText(/billing period overlaps invoice ban2026001/i),
       ).toBeInTheDocument();
     });
   });
@@ -1275,7 +1277,7 @@ describe("InvoicesPage", () => {
 
   it("issues the invoice without downloading the PDF", async () => {
     Element.prototype.scrollIntoView = vi.fn();
-    const previewHandler = createPreviewThenBillingMonthConflictHandler(() =>
+    const previewHandler = createPreviewThenBillingPeriodConflictHandler(() =>
       previewPdfResponse("BAN2026001"),
     );
     const fetchMock = createInvoicesPageFetchMock([bandaoClient], (url, init) => {
@@ -1337,7 +1339,7 @@ describe("InvoicesPage", () => {
       expect(screen.queryByTitle(/invoice preview/i)).not.toBeInTheDocument();
       expect(
         within(previewRegion()).getByText(
-          /invoice already exists for this client and billing month/i,
+          /invoice already exists for this client and billing period/i,
         ),
       ).toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -1360,7 +1362,7 @@ describe("InvoicesPage", () => {
       ...bandaoClient,
       recipientEmail: "billing@bandao.example",
     };
-    const previewHandler = createPreviewThenBillingMonthConflictHandler(() =>
+    const previewHandler = createPreviewThenBillingPeriodConflictHandler(() =>
       previewPdfResponse("BAN2026001"),
     );
     const fetchMock = createInvoicesPageFetchMock([bandaoWithEmail], (url, init) => {
@@ -1413,7 +1415,7 @@ describe("InvoicesPage", () => {
   });
 
   async function previewAndIssue(invoiceNumber = "BAN2026001") {
-    const previewHandler = createPreviewThenBillingMonthConflictHandler(() =>
+    const previewHandler = createPreviewThenBillingPeriodConflictHandler(() =>
       previewPdfResponse(invoiceNumber),
     );
     vi.stubGlobal(
@@ -1439,7 +1441,7 @@ describe("InvoicesPage", () => {
   }
 
   it("issues when the API omits X-Invoice-Export-Path", async () => {
-    const previewHandler = createPreviewThenBillingMonthConflictHandler(() =>
+    const previewHandler = createPreviewThenBillingPeriodConflictHandler(() =>
       previewPdfResponse("BAN2026001"),
     );
     const fetchMock = createInvoicesPageFetchMock([bandaoClient], (url, init) => {
@@ -1499,7 +1501,7 @@ describe("InvoicesPage", () => {
     await waitFor(() => {
       expect(
         within(previewRegion()).getByText(
-          /invoice already exists for this client and billing month/i,
+          /invoice already exists for this client and billing period/i,
         ),
       ).toBeInTheDocument();
       expect(

@@ -8,7 +8,6 @@ import {
 } from "@hourden/domain";
 import type { Pool } from "pg";
 import {
-  billingMonthKey,
   getInvoiceNumberingStrategy,
   getIssuedInvoiceById,
   getWorkspaceInvoiceNumberingStrategy,
@@ -84,22 +83,21 @@ export async function createInvoice(
       return "invalid_prefix";
     }
 
-    const { year, month } = billingMonthKey(input.periodEnd);
-    const existingMonth = await client.query(
+    const overlapping = await client.query(
       `
         SELECT 1
         FROM invoices
         WHERE client_id = $1
-          AND EXTRACT(YEAR FROM period_end) = $2
-          AND EXTRACT(MONTH FROM period_end) = $3
+          AND period_start <= $3::date
+          AND period_end >= $2::date
           AND status <> 'voided'
         LIMIT 1
       `,
-      [input.clientId, year, month],
+      [input.clientId, input.periodStart, input.periodEnd],
     );
-    if (existingMonth.rows.length > 0) {
+    if (overlapping.rows.length > 0) {
       await client.query("ROLLBACK");
-      return "duplicate_month";
+      return "overlapping_period";
     }
 
     const usePrefix = input.usePrefix ?? true;
@@ -381,7 +379,7 @@ export type UpdateIssuedInvoiceResult =
   | "entries_unavailable"
   | "duplicate_period"
   | "duplicate_number"
-  | "duplicate_month"
+  | "overlapping_period"
   | "invalid_prefix";
 
 export async function updateIssuedInvoice(
@@ -463,23 +461,22 @@ export async function updateIssuedInvoice(
       return "invalid_prefix";
     }
 
-    const { year, month } = billingMonthKey(input.periodEnd);
-    const existingMonth = await client.query(
+    const overlapping = await client.query(
       `
         SELECT 1
         FROM invoices
         WHERE client_id = $1
-          AND EXTRACT(YEAR FROM period_end) = $2
-          AND EXTRACT(MONTH FROM period_end) = $3
+          AND period_start <= $3::date
+          AND period_end >= $2::date
           AND status <> 'voided'
           AND id <> $4
         LIMIT 1
       `,
-      [input.clientId, year, month, input.invoiceId],
+      [input.clientId, input.periodStart, input.periodEnd, input.invoiceId],
     );
-    if (existingMonth.rows.length > 0) {
+    if (overlapping.rows.length > 0) {
       await client.query("ROLLBACK");
-      return "duplicate_month";
+      return "overlapping_period";
     }
 
     const usePrefix = input.usePrefix ?? true;

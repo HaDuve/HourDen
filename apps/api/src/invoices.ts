@@ -15,7 +15,7 @@ import {
 import { Hono } from "hono";
 import type { Pool } from "pg";
 import {
-  findInvoiceForBillingMonth,
+  findInvoiceOverlappingPeriod,
   findInvoiceForPeriod,
   getClientForInvoice,
   getIssuedInvoiceById,
@@ -164,15 +164,16 @@ async function prepareInvoice(
     };
   }
 
-  const existingMonth = await findInvoiceForBillingMonth(
+  const overlapping = await findInvoiceOverlappingPeriod(
     pool,
     client.id,
+    range.from,
     range.to,
     exclude,
   );
-  if (existingMonth) {
+  if (overlapping) {
     return {
-      error: invoiceConflictMessage("duplicate_month"),
+      error: invoiceOverlapConflictMessage(overlapping),
       status: 409,
     };
   }
@@ -280,15 +281,23 @@ async function prepareInvoice(
 }
 
 function invoiceConflictMessage(
-  reason: "duplicate_period" | "duplicate_month" | "duplicate_number",
+  reason: "duplicate_period" | "duplicate_number" | "overlapping_period",
 ): string {
-  if (reason === "duplicate_month") {
-    return "Invoice already exists for this Client and billing month";
-  }
   if (reason === "duplicate_number") {
     return "Invoice Number already exists in this Workspace";
   }
+  if (reason === "overlapping_period") {
+    return "Billing Period overlaps an existing Invoice for this Client";
+  }
   return "Invoice already exists for this Client and Billing Period";
+}
+
+function invoiceOverlapConflictMessage(invoice: {
+  invoice_number: string;
+  period_start: string;
+  period_end: string;
+}): string {
+  return `Billing Period overlaps Invoice ${invoice.invoice_number} (${invoice.period_start} – ${invoice.period_end})`;
 }
 
 function parseUsePrefix(value: unknown): boolean {
@@ -764,8 +773,8 @@ export function createInvoicesRouter(pool: Pool) {
     if (updated === "duplicate_number") {
       return c.json({ error: invoiceConflictMessage("duplicate_number") }, 409);
     }
-    if (updated === "duplicate_month") {
-      return c.json({ error: invoiceConflictMessage("duplicate_month") }, 409);
+    if (updated === "overlapping_period") {
+      return c.json({ error: invoiceConflictMessage("overlapping_period") }, 409);
     }
     if (updated === "invalid_prefix") {
       return c.json({ error: "invoicePrefix must be 1-6 letters or digits" }, 400);
@@ -945,9 +954,9 @@ export function createInvoicesRouter(pool: Pool) {
         409,
       );
     }
-    if (created === "duplicate_month") {
+    if (created === "overlapping_period") {
       return c.json(
-        { error: invoiceConflictMessage("duplicate_month") },
+        { error: invoiceConflictMessage("overlapping_period") },
         409,
       );
     }

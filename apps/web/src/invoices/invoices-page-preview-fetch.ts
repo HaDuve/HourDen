@@ -1,17 +1,17 @@
-const BILLING_MONTH_CONFLICT_ERROR =
-  "Invoice already exists for this Client and billing month";
+const BILLING_PERIOD_CONFLICT_ERROR =
+  "Invoice already exists for this Client and Billing Period";
 
-export function billingMonthConflictPreviewResponse(): Promise<Response> {
+export function billingPeriodConflictPreviewResponse(): Promise<Response> {
   return Promise.resolve(
-    new Response(JSON.stringify({ error: BILLING_MONTH_CONFLICT_ERROR }), {
+    new Response(JSON.stringify({ error: BILLING_PERIOD_CONFLICT_ERROR }), {
       status: 409,
       headers: { "Content-Type": "application/json" },
     }),
   );
 }
 
-/** First preview succeeds; later previews return billing-month conflict (post-issue re-preview). */
-export function createPreviewThenBillingMonthConflictHandler(
+/** First preview succeeds; later previews return period conflict (post-issue re-preview). */
+export function createPreviewThenBillingPeriodConflictHandler(
   firstPreviewResponse: () => Response | Promise<Response>,
 ): (url: string, init?: RequestInit) => Promise<Response> | undefined {
   let previewCallCount = 0;
@@ -21,7 +21,7 @@ export function createPreviewThenBillingMonthConflictHandler(
       if (previewCallCount === 1) {
         return Promise.resolve(firstPreviewResponse());
       }
-      return billingMonthConflictPreviewResponse();
+      return billingPeriodConflictPreviewResponse();
     }
     return undefined;
   };

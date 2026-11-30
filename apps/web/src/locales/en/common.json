@@ -187,7 +187,7 @@
     "didYouSendBody": "Yes marks it Sent and freezes it. No leaves it Issued so you can edit and try again.",
     "didYouSendYes": "Yes — mark Sent",
     "didYouSendNo": "No — keep Issued",
-    "voidHint": "This invoice is Sent. To correct after delivery, Void it and Issue a replacement for the same billing month.",
+    "voidHint": "This invoice is Sent. To correct after delivery, Void it and Issue a replacement for the same Billing Period.",
     "voidAndReplace": "Void & replace",
     "voidConfirmTitle": "Void this invoice?",
     "voidConfirmBody": "The Invoice Number stays reserved. Covered Time Entries become free for a replacement Issue.",

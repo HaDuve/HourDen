@@ -187,7 +187,7 @@
     "didYouSendBody": "Ja markiert sie als Gesendet und friert sie ein. Nein lässt sie Ausgestellt, damit Sie bearbeiten und erneut versuchen können.",
     "didYouSendYes": "Ja — als Gesendet markieren",
     "didYouSendNo": "Nein — Ausgestellt lassen",
-    "voidHint": "Diese Rechnung ist Gesendet. Zur Korrektur nach Zustellung: stornieren und für denselben Abrechnungsmonat neu ausstellen.",
+    "voidHint": "Diese Rechnung ist Gesendet. Zur Korrektur nach Zustellung: stornieren und für denselben Abrechnungszeitraum neu ausstellen.",
     "voidAndReplace": "Stornieren & ersetzen",
     "voidConfirmTitle": "Diese Rechnung stornieren?",
     "voidConfirmBody": "Die Rechnungsnummer bleibt reserviert. Abgedeckte Zeiteinträge werden für eine Ersatzausstellung frei.",
