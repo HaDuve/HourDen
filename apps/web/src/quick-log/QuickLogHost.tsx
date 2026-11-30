@@ -179,8 +179,9 @@ export function QuickLogHost() {
           if (!res.ok) {
             throw new Error(`Start failed (${res.status})`);
           }
-          await refresh();
+          // Close before refresh so a follow-up ⌘K opens instead of toggling closed.
           close();
+          await refresh();
           return;
         }
 
