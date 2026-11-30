@@ -39,6 +39,7 @@ function renderRow(
   overrides: Partial<Parameters<typeof TrackerEntryRow>[0]> = {},
 ) {
   const onPatch = vi.fn().mockResolvedValue(undefined);
+  const onSplit = vi.fn().mockResolvedValue(undefined);
   render(
     <TrackerEntryRow
       entry={stoppedEntry}
@@ -50,12 +51,13 @@ function renderRow(
       formatDateTime={() => "08:00"}
       saving={false}
       onPatch={onPatch}
+      onSplit={onSplit}
       onDelete={() => undefined}
       onMobileEdit={() => undefined}
       {...overrides}
     />,
   );
-  return { onPatch };
+  return { onPatch, onSplit };
 }
 
 describe("TrackerEntryRow", () => {
@@ -387,6 +389,49 @@ describe("TrackerEntryRow", () => {
 
     const swatch = screen.getByTestId("project-color-swatch");
     expect(swatch).toHaveAttribute("data-neutral", "true");
+  });
+
+  it("opens the Split entry dialog from the row action and confirms the midpoint", async () => {
+    const { onSplit } = renderRow();
+
+    fireEvent.click(screen.getByRole("button", { name: /^split entry$/i }));
+    expect(screen.getByRole("dialog", { name: /split entry/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^split$/i }));
+
+    await waitFor(() => {
+      expect(onSplit).toHaveBeenCalledWith("2026-07-02T08:30:00.000Z");
+    });
+  });
+
+  it("disables Split entry for Invoiced Entries with a reason", () => {
+    renderRow({
+      entry: { ...stoppedEntry, invoiced: true, locked: false },
+    });
+
+    const splitButton = screen.getByRole("button", { name: /^split entry$/i });
+    expect(splitButton).toBeDisabled();
+    expect(splitButton).toHaveAttribute(
+      "title",
+      "Invoiced Time Entries cannot be split",
+    );
+  });
+
+  it("does not offer Split entry for the Running Timer", () => {
+    renderRow({
+      entry: {
+        ...stoppedEntry,
+        endedAt: null,
+        isRunning: true,
+        billableComplete: false,
+        amount: null,
+        durationMinutes: 5,
+      },
+    });
+
+    expect(
+      screen.queryByRole("button", { name: /^split entry$/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("hides the resting Delete button behind a quiet row action on desktop", () => {

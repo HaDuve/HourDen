@@ -13,6 +13,7 @@ import {
 } from "../layout/ui-classes.js";
 import type { ProjectClientGroup } from "./groupProjectsByClient.js";
 import { ProjectColorSwatch } from "./ProjectColorSwatch.js";
+import { SplitEntryDialog } from "./SplitEntryDialog.js";
 import {
   localDateAndTimeToIso,
   localDateValue,
@@ -40,6 +41,7 @@ type TrackerEntryRowProps = {
   onHoverChange?: (entryId: string | null) => void;
   saving: boolean;
   onPatch: (patch: UpdateTimeEntryInput) => Promise<void>;
+  onSplit: (splitAt: string) => Promise<void>;
   onDelete: () => void;
   onMobileEdit: () => void;
 };
@@ -77,6 +79,7 @@ export function TrackerEntryRow({
   onHoverChange,
   saving,
   onPatch,
+  onSplit,
   onDelete,
   onMobileEdit,
 }: TrackerEntryRowProps) {
@@ -92,8 +95,14 @@ export function TrackerEntryRow({
   const lockedReadOnlyHelp = entry.locked
     ? t("tracker.invoicedReadOnlyHelp")
     : undefined;
+  const splitDisabledReason = entry.isRunning
+    ? t("tracker.splitDisabledRunning")
+    : entry.invoiced
+      ? t("tracker.splitDisabledInvoiced")
+      : undefined;
 
   const [activeField, setActiveField] = useState<EditableField | null>(null);
+  const [splitOpen, setSplitOpen] = useState(false);
   const [descriptionDraft, setDescriptionDraft] = useState(entry.description ?? "");
   const [projectDraft, setProjectDraft] = useState(entry.projectId ?? "");
   const [startTimeDraft, setStartTimeDraft] = useState(
@@ -499,23 +508,47 @@ export function TrackerEntryRow({
             {t("tracker.invoiced")}
           </button>
         ) : !entry.isRunning ? (
-          <button
-            type="button"
-            onClick={onDelete}
-            disabled={saving}
-            aria-label={t("common.delete")}
-            className={
-              isMobile
-                ? "rounded-md px-2 py-1.5 text-sm text-muted hover:bg-surface-hover hover:text-danger"
-                : "rounded-md px-2 py-1.5 text-sm text-muted opacity-0 hover:bg-surface-hover hover:text-danger focus:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
-            }
-          >
-            {isMobile ? "…" : t("common.delete")}
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => setSplitOpen(true)}
+              disabled={saving || Boolean(splitDisabledReason)}
+              aria-label={t("tracker.splitEntry")}
+              title={splitDisabledReason}
+              className={
+                isMobile
+                  ? "rounded-md px-2 py-1.5 text-sm text-muted hover:bg-surface-hover hover:text-content disabled:cursor-not-allowed disabled:opacity-50"
+                  : "rounded-md px-2 py-1.5 text-sm text-muted opacity-0 hover:bg-surface-hover hover:text-content focus:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
+              }
+            >
+              {t("tracker.splitEntry")}
+            </button>
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={saving}
+              aria-label={t("common.delete")}
+              className={
+                isMobile
+                  ? "rounded-md px-2 py-1.5 text-sm text-muted hover:bg-surface-hover hover:text-danger"
+                  : "rounded-md px-2 py-1.5 text-sm text-muted opacity-0 hover:bg-surface-hover hover:text-danger focus:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
+              }
+            >
+              {isMobile ? "…" : t("common.delete")}
+            </button>
+          </>
         ) : null}
       </div>
 
       <span className="sr-only">{rowSummaryLabel}</span>
+
+      {splitOpen && entry.endedAt ? (
+        <SplitEntryDialog
+          entry={entry}
+          onClose={() => setSplitOpen(false)}
+          onConfirm={onSplit}
+        />
+      ) : null}
     </li>
   );
 }
