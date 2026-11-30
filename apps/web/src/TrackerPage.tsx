@@ -2,12 +2,13 @@ import {
   computeLiveEarnings,
   groupTrackerEntriesByMonth,
   type Client,
+  type PlannedOverflowSplit,
   type Project,
   type TimeEntry,
   type UpdateTimeEntryInput,
 } from "@hourden/domain";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageMain } from "./layout/PageMain.js";
 import { ResponsiveOverlay } from "./layout/ResponsiveOverlay.js";
@@ -191,7 +192,9 @@ export default function TrackerPage() {
     null,
   );
   const [hoveredEntryId, setHoveredEntryId] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
   const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const overflowAppliedRef = useRef(false);
 
   const liveCounter = useLiveCounter(running?.startedAt ?? null);
 
@@ -329,6 +332,106 @@ export default function TrackerPage() {
       void load();
     }
   }, [calendarTimezone, load]);
+
+  const {
+    selectedIds,
+    selectedEntries,
+    selectedDurationMinutes,
+    toggleSelected,
+    clearSelection,
+    plannedSplit,
+    plannedSplitTargetStartedAt,
+    applyOverflowSuggestion,
+    movePreview,
+    openMovePreview,
+    confirmMove,
+    cancelMovePreview,
+    pendingMoveUndo,
+    handleUndoMove,
+    handleMoveBack,
+    formatPeriodLabel,
+    formatSkippedSummary,
+  } = useTrackerBatchMove({
+    entries,
+    setEntries,
+    setSaving,
+    setError,
+    refreshUnbilled: () => {
+      void refreshUnbilled();
+    },
+    refreshEntries,
+    formatIsoDate,
+    formatDate,
+    locale,
+  });
+
+  useEffect(() => {
+    if (loading || overflowAppliedRef.current) return;
+    const clientId = searchParams.get("overflowClientId");
+    const from = searchParams.get("overflowFrom");
+    const to = searchParams.get("overflowTo");
+    const overCapRaw = searchParams.get("overCapByHours");
+    if (!clientId || !from || !to || !overCapRaw) return;
+
+    overflowAppliedRef.current = true;
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const applyOverflow = async () => {
+      try {
+        const res = await fetch(
+          `/api/time-entries/overflow-suggestion?clientId=${encodeURIComponent(clientId)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&overCapByHours=${encodeURIComponent(overCapRaw)}`,
+        );
+        if (!res.ok) throw new Error(`overflow suggestion failed (${res.status})`);
+        const data = (await res.json()) as {
+          selectedEntryIds: string[];
+          plannedSplit: PlannedOverflowSplit | null;
+          moveHours: number;
+          entries: TimeEntry[];
+        };
+        if (cancelled) return;
+        applyOverflowSuggestion({
+          selectedEntryIds: data.selectedEntryIds,
+          plannedSplit: data.plannedSplit,
+          entries: data.entries ?? [],
+        });
+        setSearchParams(
+          (current) => {
+            const next = new URLSearchParams(current);
+            next.delete("overflowClientId");
+            next.delete("overflowFrom");
+            next.delete("overflowTo");
+            next.delete("overCapByHours");
+            return next;
+          },
+          { replace: true },
+        );
+      } catch {
+        if (cancelled) return;
+        // One automatic retry after fetch failure (deep-link race with list load).
+        if (retryTimer === null) {
+          retryTimer = setTimeout(() => {
+            void applyOverflow();
+          }, 400);
+          return;
+        }
+        setError(t("tracker.selectOverflowFailed"));
+      }
+    };
+
+    void applyOverflow();
+
+    return () => {
+      cancelled = true;
+      if (retryTimer !== null) clearTimeout(retryTimer);
+    };
+  }, [
+    loading,
+    searchParams,
+    setSearchParams,
+    applyOverflowSuggestion,
+    t,
+  ]);
 
   useEffect(() => {
     if (!running) {
@@ -652,33 +755,6 @@ export default function TrackerPage() {
     );
   };
 
-  const {
-    selectedIds,
-    selectedEntries,
-    selectedDurationMinutes,
-    toggleSelected,
-    clearSelection,
-    movePreview,
-    openMovePreview,
-    confirmMove,
-    cancelMovePreview,
-    pendingMoveUndo,
-    handleUndoMove,
-    handleMoveBack,
-    formatPeriodLabel,
-    formatSkippedSummary,
-  } = useTrackerBatchMove({
-    entries,
-    setEntries,
-    setSaving,
-    setError,
-    refreshUnbilled: () => {
-      void refreshUnbilled();
-    },
-    formatIsoDate,
-    formatDate,
-  });
-
   const isMobile = useIsMobile();
   const monthGroups =
     calendarTimezone && today
@@ -722,6 +798,9 @@ export default function TrackerPage() {
               !entry.isRunning && !entry.invoiced
                 ? (selected) => toggleSelected(entry.id, selected)
                 : undefined
+            }
+            plannedSplit={
+              plannedSplit?.entryId === entry.id ? plannedSplit : null
             }
             saving={saving}
             onPatch={async (patch) => {
@@ -953,7 +1032,9 @@ export default function TrackerPage() {
         )}
         {pendingMoveUndo && (
           <div className="pointer-events-auto flex items-center gap-3 rounded-lg border border-divider bg-surface px-4 py-3 text-sm text-content shadow-lg">
-            <span>{t("tracker.entriesMoved")}</span>
+            <span>
+              {pendingMoveUndo.toastMessage ?? t("tracker.entriesMoved")}
+            </span>
             <button
               type="button"
               onClick={() => void handleUndoMove()}
@@ -968,10 +1049,30 @@ export default function TrackerPage() {
       {movePreview ? (
         <MoveToNextPeriodDialog
           moves={movePreview}
+          plannedSplit={
+            plannedSplit
+              ? {
+                  entryId: plannedSplit.entryId,
+                  splitAt: plannedSplit.splitAt,
+                  moveHours: plannedSplit.moveHours,
+                  description:
+                    entries.find((entry) => entry.id === plannedSplit.entryId)
+                      ?.description ?? null,
+                  startedAt:
+                    entries.find((entry) => entry.id === plannedSplit.entryId)
+                      ?.startedAt ?? "",
+                  endedAt:
+                    entries.find((entry) => entry.id === plannedSplit.entryId)
+                      ?.endedAt ?? "",
+                  moveTargetStartedAt: plannedSplitTargetStartedAt,
+                }
+              : null
+          }
           saving={saving}
           formatDateTime={(iso) => formatEntryTime(iso, locale)}
           formatPeriod={formatPeriodLabel}
           formatSkippedSummary={formatSkippedSummary}
+          formatIsoDate={formatIsoDate}
           onConfirm={() => void confirmMove()}
           onCancel={cancelMovePreview}
         />

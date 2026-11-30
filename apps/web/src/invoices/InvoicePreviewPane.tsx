@@ -1,10 +1,12 @@
 import { Trans, useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import { InvoicePdfToolbar } from "../layout/InvoicePdfToolbar.js";
 import {
   emptyStateClass,
   infoPanelClass,
   secondaryButtonClass,
 } from "../layout/ui-classes.js";
+import { overflowTrackerHref } from "../tracker/overflowTrackerHref.js";
 import { BlockerLink } from "./BlockerLink.js";
 import type { InvoiceAlert } from "./invoice-alert.js";
 import {
@@ -17,6 +19,9 @@ export type OverCapWarning = {
   overCapByHours: number;
   trackedHours: number;
   monthlyHourCap: number;
+  clientId: string;
+  from: string;
+  to: string;
 };
 
 type InvoicePreviewPaneProps = {
@@ -105,7 +110,18 @@ export function InvoicePreviewPane({
             over: overCapWarning.overCapByHours,
             tracked: overCapWarning.trackedHours,
             cap: overCapWarning.monthlyHourCap,
-          })}
+          })}{" "}
+          <Link
+            to={overflowTrackerHref({
+              clientId: overCapWarning.clientId,
+              from: overCapWarning.from,
+              to: overCapWarning.to,
+              overCapByHours: overCapWarning.overCapByHours,
+            })}
+            className="font-medium underline underline-offset-2 hover:text-content"
+          >
+            {t("invoices.selectOverflow")}
+          </Link>
         </p>
       ) : null}
 

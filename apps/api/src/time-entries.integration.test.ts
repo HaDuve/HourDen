@@ -1506,4 +1506,286 @@ describeWithAuthenticatedWorkspace("Time Entry API", (getWorkspace) => {
       error: "Invoiced Time Entry cannot be split",
     });
   });
+
+  it("returns a Select overflow suggestion for a Client period without writing", async () => {
+    const client = await createClient(getWorkspace().app, "Suggest Overflow", 60);
+    await getWorkspace().app.request(`/api/clients/${client.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ monthlyHourCap: 5 }),
+    });
+    const project = await createProject(
+      getWorkspace().app,
+      client.id,
+      "Suggest Project",
+    );
+
+    const design = await (
+      await getWorkspace().app.request("/api/time-entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: project.id,
+          description: "Design review",
+          startedAt: "2026-11-26T13:00:00.000Z",
+          endedAt: "2026-11-26T17:00:00.000Z",
+        }),
+      })
+    ).json();
+    const sprint = await (
+      await getWorkspace().app.request("/api/time-entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: project.id,
+          description: "Sprint planning",
+          startedAt: "2026-11-27T09:00:00.000Z",
+          endedAt: "2026-11-27T11:00:00.000Z",
+        }),
+      })
+    ).json();
+    const bug = await (
+      await getWorkspace().app.request("/api/time-entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: project.id,
+          description: "Bug fixes",
+          startedAt: "2026-11-28T10:00:00.000Z",
+          endedAt: "2026-11-28T13:00:00.000Z",
+        }),
+      })
+    ).json();
+
+    const before = await getWorkspace().app.request(
+      "/api/time-entries?limit=50",
+    );
+    const beforeCount = ((await before.json()) as { entries: unknown[] }).entries
+      .length;
+
+    const res = await getWorkspace().app.request(
+      `/api/time-entries/overflow-suggestion?clientId=${client.id}&from=2026-11-01&to=2026-11-30&overCapByHours=6.5`,
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.selectedEntryIds).toEqual([bug.id, sprint.id, design.id]);
+    expect(body.plannedSplit).toEqual({
+      entryId: design.id,
+      splitAt: "2026-11-26T15:30:00.000Z",
+      moveHours: 1.5,
+    });
+    expect(body.moveHours).toBe(6.5);
+
+    const after = await getWorkspace().app.request("/api/time-entries?limit=50");
+    const afterCount = ((await after.json()) as { entries: unknown[] }).entries
+      .length;
+    expect(afterCount).toBe(beforeCount);
+  });
+
+  it("atomically splits a planned boundary entry then moves overflow with remerge Undo", async () => {
+    const client = await createClient(getWorkspace().app, "Overflow Cap", 60);
+    const project = await createProject(
+      getWorkspace().app,
+      client.id,
+      "Overflow Project",
+    );
+
+    const design = await (
+      await getWorkspace().app.request("/api/time-entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: project.id,
+          description: "Design review",
+          startedAt: "2026-11-26T13:00:00.000Z",
+          endedAt: "2026-11-26T17:00:00.000Z",
+        }),
+      })
+    ).json();
+
+    const sprint = await (
+      await getWorkspace().app.request("/api/time-entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: project.id,
+          description: "Sprint planning",
+          startedAt: "2026-11-27T09:00:00.000Z",
+          endedAt: "2026-11-27T11:00:00.000Z",
+        }),
+      })
+    ).json();
+
+    const moveRes = await getWorkspace().app.request(
+      "/api/time-entries/move-to-next-period",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entryIds: [sprint.id, design.id],
+          plannedSplit: {
+            entryId: design.id,
+            splitAt: "2026-11-26T15:30:00.000Z",
+          },
+        }),
+      },
+    );
+    expect(moveRes.status).toBe(200);
+    const moveBody = await moveRes.json();
+
+    expect(moveBody.split).toMatchObject({
+      stayId: design.id,
+      description: "Design review",
+      splitAt: "2026-11-26T15:30:00.000Z",
+    });
+    expect(moveBody.split.moveId).not.toBe(design.id);
+    expect(moveBody.moves).toHaveLength(2);
+    expect(moveBody.moves.map((m: { id: string }) => m.id).sort()).toEqual(
+      [sprint.id, moveBody.split.moveId].sort(),
+    );
+
+    const stayAfter = moveBody.entries.find(
+      (e: { id: string }) => e.id === design.id,
+    );
+    expect(stayAfter).toMatchObject({
+      startedAt: "2026-11-26T13:00:00.000Z",
+      endedAt: "2026-11-26T15:30:00.000Z",
+    });
+
+    const movedHalf = moveBody.entries.find(
+      (e: { id: string }) => e.id === moveBody.split.moveId,
+    );
+    expect(movedHalf.startedAt).not.toBe("2026-11-26T15:30:00.000Z");
+    expect(movedHalf.originalStartedAt).toBe("2026-11-26T15:30:00.000Z");
+
+    const undoRes = await getWorkspace().app.request(
+      "/api/time-entries/restore-dates",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entries: moveBody.moves.map(
+            (m: {
+              id: string;
+              previousStartedAt: string;
+              previousEndedAt: string;
+              previousOriginalStartedAt: string | null;
+            }) => ({
+              id: m.id,
+              startedAt: m.previousStartedAt,
+              endedAt: m.previousEndedAt,
+              originalStartedAt: m.previousOriginalStartedAt,
+            }),
+          ),
+          remerge: {
+            stayId: moveBody.split.stayId,
+            moveId: moveBody.split.moveId,
+          },
+        }),
+      },
+    );
+    expect(undoRes.status).toBe(200);
+    const undoBody = await undoRes.json();
+    expect(undoBody.remerged).toBe(true);
+
+    const listRes = await getWorkspace().app.request(
+      "/api/time-entries?date=2026-11-26",
+    );
+    const { entries } = (await listRes.json()) as {
+      entries: { id: string; startedAt: string; endedAt: string | null }[];
+    };
+    expect(entries.map((e) => e.id)).toContain(design.id);
+    expect(entries.map((e) => e.id)).not.toContain(moveBody.split.moveId);
+    const restored = entries.find((e) => e.id === design.id)!;
+    expect(restored).toMatchObject({
+      startedAt: "2026-11-26T13:00:00.000Z",
+      endedAt: "2026-11-26T17:00:00.000Z",
+    });
+  });
+
+  it("does not remerge Split halves on Undo after a half was edited", async () => {
+    const client = await createClient(getWorkspace().app, "Edited Half", 60);
+    const project = await createProject(
+      getWorkspace().app,
+      client.id,
+      "Edited Project",
+    );
+
+    const design = await (
+      await getWorkspace().app.request("/api/time-entries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: project.id,
+          description: "Design review",
+          startedAt: "2026-11-26T13:00:00.000Z",
+          endedAt: "2026-11-26T17:00:00.000Z",
+        }),
+      })
+    ).json();
+
+    const moveRes = await getWorkspace().app.request(
+      "/api/time-entries/move-to-next-period",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entryIds: [design.id],
+          plannedSplit: {
+            entryId: design.id,
+            splitAt: "2026-11-26T15:30:00.000Z",
+          },
+        }),
+      },
+    );
+    expect(moveRes.status).toBe(200);
+    const moveBody = await moveRes.json();
+
+    const editRes = await getWorkspace().app.request(
+      `/api/time-entries/${moveBody.split.stayId}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ description: "Edited stay half" }),
+      },
+    );
+    expect(editRes.status).toBe(200);
+
+    const undoRes = await getWorkspace().app.request(
+      "/api/time-entries/restore-dates",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entries: moveBody.moves.map(
+            (m: {
+              id: string;
+              previousStartedAt: string;
+              previousEndedAt: string;
+              previousOriginalStartedAt: string | null;
+            }) => ({
+              id: m.id,
+              startedAt: m.previousStartedAt,
+              endedAt: m.previousEndedAt,
+              originalStartedAt: m.previousOriginalStartedAt,
+            }),
+          ),
+          remerge: {
+            stayId: moveBody.split.stayId,
+            moveId: moveBody.split.moveId,
+          },
+        }),
+      },
+    );
+    expect(undoRes.status).toBe(200);
+    const undoBody = await undoRes.json();
+    expect(undoBody.remerged).toBe(false);
+
+    const listRes = await getWorkspace().app.request(
+      "/api/time-entries?limit=50",
+    );
+    const { entries } = (await listRes.json()) as { entries: { id: string }[] };
+    expect(entries.map((e) => e.id)).toContain(moveBody.split.stayId);
+    expect(entries.map((e) => e.id)).toContain(moveBody.split.moveId);
+  });
 });

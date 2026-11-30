@@ -42,6 +42,8 @@ type TrackerEntryRowProps = {
   onHoverChange?: (entryId: string | null) => void;
   selected?: boolean;
   onSelectedChange?: (selected: boolean) => void;
+  /** Planned auto-split for Select overflow (display only until Move). */
+  plannedSplit?: { splitAt: string; moveHours: number } | null;
   saving: boolean;
   onPatch: (patch: UpdateTimeEntryInput) => Promise<void>;
   onSplit: (splitAt: string) => Promise<void>;
@@ -84,6 +86,7 @@ export function TrackerEntryRow({
   onHoverChange,
   selected = false,
   onSelectedChange,
+  plannedSplit = null,
   saving,
   onPatch,
   onSplit,
@@ -501,6 +504,17 @@ export function TrackerEntryRow({
           <p className={`mt-1 ${metaTextClass}`}>
             {t("tracker.movedFrom", {
               date: formatMovedFromDate(entry.originalStartedAt),
+            })}
+          </p>
+        ) : null}
+        {plannedSplit ? (
+          <p
+            className={`mt-1 border-t border-dashed border-divider pt-1 ${metaTextClass}`}
+            role="status"
+          >
+            {t("tracker.willSplitAt", {
+              time: formatDateTime(plannedSplit.splitAt),
+              hours: plannedSplit.moveHours,
             })}
           </p>
         ) : null}

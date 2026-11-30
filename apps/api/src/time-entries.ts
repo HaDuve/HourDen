@@ -1,5 +1,6 @@
 import {
   suggestClientBillingPeriods,
+  suggestOverflowSelection,
   summarizeUnbilledAcrossClientPeriods,
   type CreateManualEntryInput,
   type SplitTimeEntryInput,
@@ -17,8 +18,10 @@ import {
   getRunningTimer,
   listDescriptionSuggestions,
   listMonthReadinessEntriesForRange,
+  listTimeEntriesByIds,
   listTrackerTimeEntries,
   listTimeEntriesForDate,
+  remergeSplitHalves,
   splitTimeEntry,
   startTimer,
   stopTimer,
@@ -144,6 +147,71 @@ export function createTimeEntriesRouter(pool: Pool) {
     });
   });
 
+  router.get("/overflow-suggestion", async (c) => {
+    const clientId = c.req.query("clientId");
+    const from = c.req.query("from");
+    const to = c.req.query("to");
+    const overCapRaw = c.req.query("overCapByHours");
+    const overCapByHours = overCapRaw != null ? Number(overCapRaw) : NaN;
+
+    if (
+      !clientId ||
+      !from ||
+      !to ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(from) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(to)
+    ) {
+      return c.json(
+        { error: "clientId, from, and to query parameters are required" },
+        400,
+      );
+    }
+    if (!Number.isFinite(overCapByHours) || overCapByHours <= 0) {
+      return c.json({ error: "overCapByHours must be a positive number" }, 400);
+    }
+
+    const workspaceId = getCurrentWorkspaceId();
+    const timeZone = await getWorkspaceCalendarTimezone(pool, workspaceId);
+    const entries = await listMonthReadinessEntriesForRange(
+      pool,
+      workspaceId,
+      from,
+      to,
+      timeZone,
+    );
+
+    const candidates = entries
+      .filter(
+        (entry) =>
+          entry.clientId === clientId &&
+          entry.billable &&
+          entry.endedAt !== null &&
+          !entry.invoiced,
+      )
+      .map((entry) => ({
+        id: entry.id,
+        startedAt: entry.startedAt,
+        endedAt: entry.endedAt!,
+        description: entry.description,
+      }));
+
+    const suggestion = suggestOverflowSelection({
+      overCapByHours,
+      entries: candidates,
+    });
+
+    const fullEntries = await listTimeEntriesByIds(
+      pool,
+      workspaceId,
+      suggestion.selectedEntryIds,
+    );
+
+    return c.json({
+      ...suggestion,
+      entries: fullEntries,
+    });
+  });
+
   router.get("/", async (c) => {
     const date = c.req.query("date");
     const limitParam = c.req.query("limit");
@@ -186,19 +254,43 @@ export function createTimeEntriesRouter(pool: Pool) {
   });
 
   router.post("/move-to-next-period", async (c) => {
-    const body = await readJsonBody<{ entryIds?: string[] }>(c);
+    const body = await readJsonBody<{
+      entryIds?: string[];
+      plannedSplit?: { entryId: string; splitAt: string } | null;
+    }>(c);
     if (body instanceof Response) return body;
     const result = await executeMoveToNextPeriod(
       pool,
       getCurrentWorkspaceId(),
       body.entryIds ?? [],
+      body.plannedSplit ?? null,
     );
-    if (!result.ok) return movePlanErrorResponse(c, result.error);
+    if (!result.ok) {
+      if (result.error === "invalid_split_at") {
+        return c.json(
+          { error: "splitAt must be strictly inside the Time Entry" },
+          400,
+        );
+      }
+      return movePlanErrorResponse(c, result.error);
+    }
 
     notifyTrackerEntriesChanged(getCurrentWorkspaceId());
     const planById = new Map(result.plans.map((plan) => [plan.id, plan]));
+    const entries = result.moves.map((move) => move.entry);
+    if (result.split) {
+      entries.unshift(result.split.stayEntry);
+    }
     return c.json({
-      entries: result.moves.map((move) => move.entry),
+      entries,
+      split: result.split
+        ? {
+            stayId: result.split.stayId,
+            moveId: result.split.moveId,
+            description: result.split.description,
+            splitAt: result.split.splitAt,
+          }
+        : null,
       moves: result.moves.map((move) => {
         const plan = planById.get(move.id)!;
         return {
@@ -223,6 +315,7 @@ export function createTimeEntriesRouter(pool: Pool) {
         endedAt: string;
         originalStartedAt: string | null;
       }>;
+      remerge?: { stayId: string; moveId: string } | null;
     }>(c);
     if (body instanceof Response) return body;
     const restores = body.entries ?? [];
@@ -248,8 +341,26 @@ export function createTimeEntriesRouter(pool: Pool) {
       return c.json({ error: "endedAt must be after startedAt" }, 400);
     }
 
+    let remerged = false;
+    let entries = result;
+    if (body.remerge) {
+      const mergeResult = await remergeSplitHalves(
+        pool,
+        getCurrentWorkspaceId(),
+        body.remerge.stayId,
+        body.remerge.moveId,
+      );
+      if (mergeResult.remerged) {
+        remerged = true;
+        entries = [
+          ...result.filter((entry) => entry.id !== body.remerge!.moveId),
+          mergeResult.entry,
+        ];
+      }
+    }
+
     notifyTrackerEntriesChanged(getCurrentWorkspaceId());
-    return c.json({ entries: result });
+    return c.json({ entries, remerged });
   });
 
   router.post("/move-back", async (c) => {

@@ -205,7 +205,8 @@
     "selectInvoice": "Select an invoice.",
     "markSentFailed": "Failed to mark invoice Sent",
     "voidFailed": "Failed to void invoice",
-    "editInvoiceFailed": "Failed to update invoice"
+    "editInvoiceFailed": "Failed to update invoice",
+    "selectOverflow": "Select overflow"
   },
   "tracker": {
     "title": "Tracker",
@@ -284,7 +285,11 @@
     "invalidRange": "endedAt must be after startedAt",
     "stopFailed": "Failed to stop timer",
     "remoteStopNotice": "Timer stopped — a new one was started on another device",
-    "dismissNotice": "Dismiss"
+    "dismissNotice": "Dismiss",
+    "entriesMovedWithSplit": "Moved {{hours}} h to {{period}} · split '{{description}}' at {{splitAt}}",
+    "willSplitAt": "Will split at {{time}} → {{hours}} h moves",
+    "moveSplitDetail": "{{description}}: split at {{splitAt}} — {{stayRange}} stays on {{stayDate}}, {{moveRange}} → {{moveDate}}",
+    "selectOverflowFailed": "Failed to load overflow suggestion"
   },
   "login": {
     "email": "Email",
@@ -482,6 +487,7 @@
     "previewInvoice": "Preview invoice",
     "openFromInvoices": "Close the Month",
     "filterByPeriod": "Filter by period",
-    "overCap": "Over cap by {{over}} h ({{tracked}} / {{cap}} h)"
+    "overCap": "Over cap by {{over}} h ({{tracked}} / {{cap}} h)",
+    "selectOverflow": "Select overflow"
   }
 }

@@ -25,6 +25,7 @@ import {
 } from "./layout/ui-classes.js";
 import { useIsMobile } from "./layout/use-is-mobile.js";
 import { useLocaleFormat } from "./locale/use-locale-format.js";
+import { overflowTrackerHref } from "./tracker/overflowTrackerHref.js";
 
 async function fetchMonthReadiness(
   range?: DateRange | null,
@@ -262,7 +263,18 @@ export default function CloseTheMonthPage() {
                       over: client.overCapByHours,
                       tracked: client.trackedHours,
                       cap: client.monthlyHourCap,
-                    })}
+                    })}{" "}
+                    <Link
+                      to={overflowTrackerHref({
+                        clientId: client.clientId,
+                        from: client.from,
+                        to: client.to,
+                        overCapByHours: client.overCapByHours,
+                      })}
+                      className="text-content underline underline-offset-2"
+                    >
+                      {t("closeTheMonth.selectOverflow")}
+                    </Link>
                   </p>
                 ) : null}
 

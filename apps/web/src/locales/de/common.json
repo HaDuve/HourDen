@@ -205,7 +205,8 @@
     "selectInvoice": "Rechnung auswählen.",
     "markSentFailed": "Rechnung konnte nicht als Gesendet markiert werden",
     "voidFailed": "Rechnung konnte nicht storniert werden",
-    "editInvoiceFailed": "Rechnung konnte nicht aktualisiert werden"
+    "editInvoiceFailed": "Rechnung konnte nicht aktualisiert werden",
+    "selectOverflow": "Überlauf auswählen"
   },
   "tracker": {
     "title": "Tracker",
@@ -284,7 +285,11 @@
     "invalidRange": "Ende muss nach Start liegen",
     "stopFailed": "Timer konnte nicht gestoppt werden",
     "remoteStopNotice": "Timer gestoppt — auf einem anderen Gerät wurde ein neuer gestartet",
-    "dismissNotice": "Schließen"
+    "dismissNotice": "Schließen",
+    "entriesMovedWithSplit": "{{hours}} h nach {{period}} verschoben · '{{description}}' um {{splitAt}} geteilt",
+    "willSplitAt": "Wird um {{time}} geteilt → {{hours}} h werden verschoben",
+    "moveSplitDetail": "{{description}}: Teilen um {{splitAt}} — {{stayRange}} bleibt am {{stayDate}}, {{moveRange}} → {{moveDate}}",
+    "selectOverflowFailed": "Überlauf-Vorschlag konnte nicht geladen werden"
   },
   "login": {
     "email": "E-Mail",
@@ -482,6 +487,7 @@
     "previewInvoice": "Rechnungvorschau",
     "openFromInvoices": "Monat abschließen",
     "filterByPeriod": "Zeitraum filtern",
-    "overCap": "Über Limit um {{over}} h ({{tracked}} / {{cap}} h)"
+    "overCap": "Über Limit um {{over}} h ({{tracked}} / {{cap}} h)",
+    "selectOverflow": "Überlauf auswählen"
   }
 }
