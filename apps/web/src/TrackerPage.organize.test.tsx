@@ -90,8 +90,11 @@ describe("TrackerPage organize mode", () => {
       screen.queryByRole("button", { name: /^Split entry$/i }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /Move to next period/i }),
+      screen.getByRole("link", { name: /^Organize periods$/i }),
     ).toHaveAttribute("href", "/tracker?organize=1");
+    expect(
+      screen.queryByRole("link", { name: /Move to next period/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("enters organize mode from the header link and shows select and Split", async () => {
@@ -99,7 +102,7 @@ describe("TrackerPage organize mode", () => {
 
     await screen.findByText("Overhours");
     fireEvent.click(
-      screen.getByRole("link", { name: /Move to next period/i }),
+      screen.getByRole("link", { name: /^Organize periods$/i }),
     );
 
     await waitFor(() => {
@@ -111,14 +114,17 @@ describe("TrackerPage organize mode", () => {
       screen.getByRole("button", { name: /^Split entry$/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /^Done$/i }),
+      screen.getByRole("button", { name: /^Exit organize$/i }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: /Move to next period/i }),
+      screen.queryByRole("link", { name: /^Organize periods$/i }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Select entries to split or move/i),
+    ).toHaveAttribute("aria-live", "polite");
   });
 
-  it("exits organize mode with Done and clears selection UI", async () => {
+  it("exits organize mode with Exit organize and clears selection UI", async () => {
     renderWithRunningTimer(<TrackerPage />, {
       initialEntries: ["/tracker?organize=1"],
     });
@@ -127,7 +133,7 @@ describe("TrackerPage organize mode", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Select entry/i }));
     expect(screen.getByText(/1 entry/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Done$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Exit organize$/i }));
 
     await waitFor(() => {
       expect(
@@ -136,7 +142,69 @@ describe("TrackerPage organize mode", () => {
     });
     expect(screen.queryByText(/1 entry/i)).not.toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /Move to next period/i }),
+      screen.getByRole("link", { name: /^Organize periods$/i }),
     ).toBeInTheDocument();
+  });
+
+  it("keeps Move back available outside organize mode", async () => {
+    const moved = {
+      ...morningEntry,
+      startedAt: "2026-11-15T12:00:00.000Z",
+      endedAt: "2026-11-15T13:00:00.000Z",
+      originalStartedAt: morningEntry.startedAt,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url === "/api/auth/me") {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({ calendarTimezone: "UTC" }),
+          });
+        }
+        if (url === "/api/time-entries?limit=50") {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ entries: [moved] }),
+          });
+        }
+        if (url === "/api/time-entries/running") {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ entry: null }),
+          });
+        }
+        if (url === "/api/projects") {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ projects: [] }),
+          });
+        }
+        if (url === "/api/clients") {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ clients: [] }),
+          });
+        }
+        if (url === "/api/time-entries/unbilled-this-month") {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ totalAmount: 0, incompleteCount: 0 }),
+          });
+        }
+        return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+      }),
+    );
+
+    renderWithRunningTimer(<TrackerPage />);
+
+    await screen.findByText(/moved from/i);
+    expect(
+      screen.getByRole("button", { name: /Move back/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", { name: /Select entry/i }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -819,7 +819,7 @@ export default function TrackerPage() {
             }}
             onDelete={() => handleDelete(entry)}
             onMoveBack={
-              organizeMode && entry.originalStartedAt && !entry.invoiced
+              entry.originalStartedAt && !entry.invoiced
                 ? () => void handleMoveBack(entry)
                 : undefined
             }
@@ -878,7 +878,10 @@ export default function TrackerPage() {
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className={pageTitleLargeClass}>{t("tracker.title")}</h1>
-          <p className={pageSubtitleClass}>
+          <p
+            className={pageSubtitleClass}
+            aria-live={organizeMode ? "polite" : undefined}
+          >
             {organizeMode
               ? t("tracker.organizeModeHint")
               : t("tracker.subtitle")}
@@ -908,7 +911,7 @@ export default function TrackerPage() {
               to={organizeTrackerHref()}
               className={`${mutedOutlineButtonClass} px-3 py-1.5 text-sm no-underline`}
             >
-              {t("tracker.moveToNextPeriod")}
+              {t("tracker.organizePeriods")}
             </Link>
           )}
           {unbilled && (
