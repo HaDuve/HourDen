@@ -91,6 +91,8 @@ type PreparedInvoice = {
   operator: InvoiceOperator;
   snapshot: InvoiceIssuanceSnapshot;
   entryIds: string[];
+  /** Quiet warning when the Billing Period shares days with another non-voided Invoice. */
+  periodOverlapWarning?: string;
 };
 
 type PrepareInvoiceError = {
@@ -183,12 +185,9 @@ async function prepareInvoice(
     range.to,
     exclude,
   );
-  if (overlapping) {
-    return {
-      error: invoiceOverlapConflictMessage(overlapping),
-      status: 409,
-    };
-  }
+  const periodOverlapWarning = overlapping
+    ? invoiceOverlapConflictMessage(overlapping)
+    : undefined;
 
   const timeZone = await getWorkspaceCalendarTimezone(pool, workspaceId);
   const entryRows = await listInvoiceableEntriesForClient(
@@ -290,17 +289,15 @@ async function prepareInvoice(
       },
     },
     entryIds: entryRows.map((row) => row.id),
+    periodOverlapWarning,
   };
 }
 
 function invoiceConflictMessage(
-  reason: "duplicate_period" | "duplicate_number" | "overlapping_period",
+  reason: "duplicate_period" | "duplicate_number",
 ): string {
   if (reason === "duplicate_number") {
     return "Invoice Number already exists in this Workspace";
-  }
-  if (reason === "overlapping_period") {
-    return "Billing Period overlaps an existing Invoice for this Client";
   }
   return "Invoice already exists for this Client and Billing Period";
 }
@@ -829,9 +826,6 @@ export function createInvoicesRouter(pool: Pool) {
     if (updated === "duplicate_number") {
       return c.json({ error: invoiceConflictMessage("duplicate_number") }, 409);
     }
-    if (updated === "overlapping_period") {
-      return c.json({ error: invoiceConflictMessage("overlapping_period") }, 409);
-    }
     if (updated === "invalid_prefix") {
       return c.json({ error: "invoicePrefix must be 1-6 letters or digits" }, 400);
     }
@@ -910,6 +904,13 @@ export function createInvoicesRouter(pool: Pool) {
       c.header("X-Suggested-Invoice-Prefix", prefix);
     }
     c.header("X-Invoice-Number-Exists", numberExists ? "true" : "false");
+    if (prepared.periodOverlapWarning) {
+      // Header values must be ASCII; encode so en-dashes in the message survive.
+      c.header(
+        "X-Billing-Period-Overlap",
+        encodeURIComponent(prepared.periodOverlapWarning),
+      );
+    }
 
     if (prepared.client.monthlyHourCap != null) {
       const timeZone = await getWorkspaceCalendarTimezone(
@@ -1041,12 +1042,6 @@ export function createInvoicesRouter(pool: Pool) {
     if (created === "duplicate_number") {
       return c.json(
         { error: invoiceConflictMessage("duplicate_number") },
-        409,
-      );
-    }
-    if (created === "overlapping_period") {
-      return c.json(
-        { error: invoiceConflictMessage("overlapping_period") },
         409,
       );
     }

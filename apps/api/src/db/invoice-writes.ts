@@ -84,23 +84,6 @@ export async function createInvoice(
       return "invalid_prefix";
     }
 
-    const overlapping = await client.query(
-      `
-        SELECT 1
-        FROM invoices
-        WHERE client_id = $1
-          AND period_start <= $3::date
-          AND period_end >= $2::date
-          AND status <> 'voided'
-        LIMIT 1
-      `,
-      [input.clientId, input.periodStart, input.periodEnd],
-    );
-    if (overlapping.rows.length > 0) {
-      await client.query("ROLLBACK");
-      return "overlapping_period";
-    }
-
     const usePrefix = input.usePrefix ?? true;
     const invoiceNumberSeqBeforeYear = input.invoiceNumberSeqBeforeYear ?? false;
     const format = invoiceNumberFormat(invoiceNumberSeqBeforeYear);
@@ -385,7 +368,6 @@ export type UpdateIssuedInvoiceResult =
   | "entries_unavailable"
   | "duplicate_period"
   | "duplicate_number"
-  | "overlapping_period"
   | "invalid_prefix";
 
 export async function updateIssuedInvoice(
@@ -465,24 +447,6 @@ export async function updateIssuedInvoice(
     if (!isValidInvoicePrefix(prefix)) {
       await client.query("ROLLBACK");
       return "invalid_prefix";
-    }
-
-    const overlapping = await client.query(
-      `
-        SELECT 1
-        FROM invoices
-        WHERE client_id = $1
-          AND period_start <= $3::date
-          AND period_end >= $2::date
-          AND status <> 'voided'
-          AND id <> $4
-        LIMIT 1
-      `,
-      [input.clientId, input.periodStart, input.periodEnd, input.invoiceId],
-    );
-    if (overlapping.rows.length > 0) {
-      await client.query("ROLLBACK");
-      return "overlapping_period";
     }
 
     const usePrefix = input.usePrefix ?? true;

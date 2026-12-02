@@ -258,7 +258,7 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
     expect(second.status).toBe(201);
   });
 
-  it("rejects Preview and Issue when Billing Period overlaps a non-voided Invoice", async () => {
+  it("allows Preview and Issue when Billing Period overlaps; Preview warns quietly", async () => {
     const bandao = await createClient(getWorkspace().app, {
       name: "Bandao",
       legalName: "BANDAO Guidance GmbH",
@@ -275,16 +275,6 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
         description: "Early window",
         startedAt: "2026-10-28T10:00:00.000Z",
         endedAt: "2026-10-28T11:00:00.000Z",
-      }),
-    });
-    await getWorkspace().app.request("/api/time-entries", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        projectId: ondojo.id,
-        description: "Overlap window",
-        startedAt: "2026-11-10T10:00:00.000Z",
-        endedAt: "2026-11-10T11:00:00.000Z",
       }),
     });
 
@@ -312,6 +302,20 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
       )
     ).rows[0]!.invoice_number;
 
+    // Unbilled work inside the prior period's tail (after Issue).
+    await getWorkspace().app.request("/api/time-entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: ondojo.id,
+        description: "Late catch-up",
+        startedAt: "2026-11-15T10:00:00.000Z",
+        endedAt: "2026-11-15T11:00:00.000Z",
+      }),
+    });
+
+    const overlapWarning = `Billing Period overlaps Invoice ${firstNumber} (2026-10-25 – 2026-11-21)`;
+
     const preview = await getWorkspace().app.request("/api/invoices/preview", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -321,10 +325,11 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
         to: "2026-12-07",
       }),
     });
-    expect(preview.status).toBe(409);
-    expect(await preview.json()).toEqual({
-      error: `Billing Period overlaps Invoice ${firstNumber} (2026-10-25 – 2026-11-21)`,
-    });
+    expect(preview.status).toBe(200);
+    expect(
+      decodeURIComponent(preview.headers.get("X-Billing-Period-Overlap") ?? ""),
+    ).toBe(overlapWarning);
+    expect(preview.headers.get("Content-Type")).toMatch(/pdf|octet-stream/);
 
     const issue = await getWorkspace().app.request("/api/invoices", {
       method: "POST",
@@ -335,10 +340,7 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
         to: "2026-12-07",
       }),
     });
-    expect(issue.status).toBe(409);
-    expect(await issue.json()).toEqual({
-      error: `Billing Period overlaps Invoice ${firstNumber} (2026-10-25 – 2026-11-21)`,
-    });
+    expect(issue.status).toBe(201);
   });
 
   it("allows contiguous Billing Periods that share no days", async () => {
@@ -435,7 +437,7 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
     });
   });
 
-  it("rejects editing an issued Invoice Billing Period that overlaps another", async () => {
+  it("allows editing an issued Invoice Billing Period that overlaps another", async () => {
     const bandao = await createClient(getWorkspace().app, {
       name: "Bandao",
       legalName: "BANDAO Guidance GmbH",
@@ -506,20 +508,6 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
       )
     ).rows[0]!;
 
-    const firstNumber = (
-      await getWorkspace().pool.query<{ invoice_number: string }>(
-        `
-          SELECT invoice_number
-          FROM invoices
-          WHERE workspace_id = $1
-            AND id <> $2
-          ORDER BY created_at ASC
-          LIMIT 1
-        `,
-        [DEFAULT_WORKSPACE_ID, secondId.id],
-      )
-    ).rows[0]!.invoice_number;
-
     const patched = await getWorkspace().app.request(
       `/api/invoices/${secondId.id}`,
       {
@@ -532,10 +520,7 @@ describeWithAuthenticatedWorkspace("Invoice API", (getWorkspace) => {
         }),
       },
     );
-    expect(patched.status).toBe(409);
-    expect(await patched.json()).toEqual({
-      error: `Billing Period overlaps Invoice ${firstNumber} (2026-06-01 – 2026-06-15)`,
-    });
+    expect(patched.status).toBe(200);
 
     const selfEdit = await getWorkspace().app.request(
       `/api/invoices/${secondId.id}`,
