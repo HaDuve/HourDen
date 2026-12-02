@@ -14,7 +14,9 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "dev:api": "npm run dev -w @hourden/api",
     "dev:web": "npm run dev -w @hourden/web",
-    "create-user": "npm run create-user -w @hourden/api --"
+    "create-user": "npm run create-user -w @hourden/api --",
+    "deploy": "./scripts/deploy-remote.sh",
+    "deploy:verify": "VERIFY_PRODUCTION=1 ./scripts/deploy-remote.sh"
   },
   "engines": {
     "node": ">=20.0.0",

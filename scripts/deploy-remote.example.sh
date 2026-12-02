@@ -8,11 +8,14 @@
 #   # fill SSH_TARGET and secrets in .env
 #
 # Usage (after changes are merged to main on GitHub):
+#   npm run deploy
 #   ./scripts/deploy-remote.sh
 #
 # Optional — verify https://hourden.com after deploy (uses operator login from .env):
+#   npm run deploy:verify
 #   VERIFY_PRODUCTION=1 ./scripts/deploy-remote.sh
 #
+# macOS SSH: passphrase lives in Keychain (see DEPLOY.md § Agents / local SSH).
 # Validate syntax: bash -n scripts/deploy-remote.example.sh
 #
 # Env: SSH_TARGET, REMOTE_DIR, REPO_URL, REMOTE_WEB_DIR, VERIFY_PRODUCTION,
@@ -37,6 +40,19 @@ VERIFY_PRODUCTION="${VERIFY_PRODUCTION:-0}"
 
 if [[ "$SSH_TARGET" == *"YOUR_SERVER_IP"* ]]; then
   echo "Set SSH_TARGET in .env (e.g. SSH_TARGET=root@YOUR_IP)." >&2
+  exit 1
+fi
+
+# Prefer Keychain-backed identities when the agent is empty (macOS).
+if ! ssh-add -l >/dev/null 2>&1; then
+  if [[ "$(uname -s)" == "Darwin" ]] && [[ -x /usr/bin/ssh-add ]]; then
+    /usr/bin/ssh-add --apple-load-keychain >/dev/null 2>&1 || true
+  fi
+fi
+if ! ssh-add -l >/dev/null 2>&1; then
+  echo "SSH agent has no identities. On macOS, store the key passphrase in Keychain once:" >&2
+  echo "  /usr/bin/ssh-add --apple-use-keychain ~/.ssh/id_ed25519" >&2
+  echo "See DEPLOY.md § Agents / local SSH." >&2
   exit 1
 fi
 

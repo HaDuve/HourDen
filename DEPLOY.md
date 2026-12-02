@@ -1,5 +1,28 @@
 # Quick Deploy Guide
 
+## Agents / local SSH (macOS Keychain)
+
+Remote deploy uses SSH (`root@188.245.242.141`). Agents cannot type the key passphrase. One-time Mac setup:
+
+1. `~/.ssh/config` (create if missing):
+
+```text
+Host *
+  AddKeysToAgent yes
+  UseKeychain yes
+  IdentityFile ~/.ssh/id_ed25519
+```
+
+2. Store the passphrase once (interactive on the Mac):
+
+```bash
+/usr/bin/ssh-add --apple-use-keychain ~/.ssh/id_ed25519
+```
+
+3. Confirm: `ssh-add -l` shows an ED25519 identity (not “no identities”).
+
+After that, `npm run deploy` / `./scripts/deploy-remote.sh` can load the key via Keychain (`ssh-add --apple-load-keychain` if the agent is empty). If deploy fails with `Permission denied (publickey)`, ask the Operator to run step 2 on the Mac — do not ask for the passphrase in chat.
+
 ## Domain cutover (hourden.com)
 
 Canonical public URL: **https://hourden.com**
@@ -65,11 +88,10 @@ Before the first deploy after auth slice 1, set operator credentials in `/opt/Ho
 
 ## Step 3: Deploy HourDen
 
-From your local machine (make sure latest code is pushed to GitHub):
+From your local machine (latest code merged to `main` on GitHub):
 
 ```bash
-cd /Users/hiono/Freelance/Invoices/HourDen
-./scripts/deploy-remote.sh
+npm run deploy
 ```
 
 Wait for "Deploy finished on VM."
@@ -83,7 +105,7 @@ Sign in with `HOURDEN_OPERATOR_EMAIL` / `HOURDEN_OPERATOR_PASSWORD` from your `.
 Or run:
 
 ```bash
-VERIFY_PRODUCTION=1 ./scripts/deploy-remote.sh
+npm run deploy:verify
 ```
 
 ## Future deploys
@@ -91,7 +113,7 @@ VERIFY_PRODUCTION=1 ./scripts/deploy-remote.sh
 Just push to main and run:
 
 ```bash
-./scripts/deploy-remote.sh
+npm run deploy
 ```
 
 No Caddy changes needed after initial setup.
