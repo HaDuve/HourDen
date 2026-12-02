@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { InvoicePreviewPane } from "./InvoicePreviewPane.js";
@@ -106,12 +106,12 @@ describe("InvoicePreviewPane", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("shows a quiet overlapping Billing Period conflict without an alert role", () => {
+  it("shows a quiet overlapping Billing Period warning above the preview PDF", () => {
     render(
       <MemoryRouter>
         <InvoicePreviewPane
           previewing={false}
-          previewUrl={null}
+          previewUrl="blob:preview"
           previewAlert={{
             kind: "plain",
             message:
@@ -125,9 +125,11 @@ describe("InvoicePreviewPane", () => {
       </MemoryRouter>,
     );
 
+    const region = screen.getByRole("region", { name: /invoice preview/i });
     expect(
-      screen.getByText(/billing period overlaps invoice ban2026001/i),
+      within(region).getByText(/billing period overlaps invoice ban2026001/i),
     ).toBeInTheDocument();
+    expect(within(region).getByTitle(/invoice preview/i)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 

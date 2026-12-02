@@ -98,7 +98,6 @@ export type CreateInvoiceResult =
   | InvoiceRow
   | "duplicate_period"
   | "duplicate_number"
-  | "overlapping_period"
   | "invalid_prefix";
 
 function durationMinutes(startedAt: Date, endedAt: Date): number {

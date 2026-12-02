@@ -654,6 +654,15 @@ export default function InvoicesPage() {
             nextOverCap = null;
           }
         }
+        const periodOverlapHeader = res.headers.get("X-Billing-Period-Overlap");
+        let periodOverlapWarning: string | null = null;
+        if (periodOverlapHeader) {
+          try {
+            periodOverlapWarning = decodeURIComponent(periodOverlapHeader);
+          } catch {
+            periodOverlapWarning = periodOverlapHeader;
+          }
+        }
 
         const blob = await res.blob();
         if (requestId !== previewRequestIdRef.current) {
@@ -676,6 +685,11 @@ export default function InvoicesPage() {
         setSuggestedInvoiceNumber(nextSuggested);
         setSuggestedInvoicePrefix(nextPrefix);
         setInvoiceNumberExists(exists);
+        setPreviewAlert(
+          periodOverlapWarning
+            ? { kind: "plain", message: periodOverlapWarning }
+            : null,
+        );
 
         if (
           nextInvoiceNumber &&

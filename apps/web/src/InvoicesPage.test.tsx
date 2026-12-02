@@ -1047,19 +1047,27 @@ describe("InvoicesPage", () => {
     });
   });
 
-  it("shows a quiet overlapping Billing Period conflict in the preview pane", async () => {
+  it("shows a quiet overlapping Billing Period warning above the preview PDF", async () => {
     vi.stubGlobal(
       "fetch",
       createInvoicesPageFetchMock([bandaoClient], (url, init) => {
         if (url === "/api/invoices/preview" && init?.method === "POST") {
           return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                error:
+            new Response(new Blob(["%PDF-preview"], { type: "application/pdf" }), {
+              status: 200,
+              headers: {
+                "Content-Type": "application/pdf",
+                "X-Invoice-Number": "BAN2026002",
+                "X-Suggested-Invoice-Number": "BAN2026002",
+                "X-Suggested-Invoice-Prefix": "BAN",
+                "X-Invoice-Number-Exists": "false",
+                "X-Billing-Period-Overlap": encodeURIComponent(
                   "Billing Period overlaps Invoice BAN2026001 (2026-10-25 – 2026-11-21)",
-              }),
-              { status: 409, headers: { "Content-Type": "application/json" } },
-            ),
+                ),
+                "Content-Disposition":
+                  'attachment; filename="BAN2026002_07_12_26_Invoice_Hannes_Duve_BANDAO.pdf"',
+              },
+            }),
           );
         }
         return undefined;
@@ -1075,6 +1083,9 @@ describe("InvoicesPage", () => {
         within(previewRegion()).getByText(
           /billing period overlaps invoice ban2026001/i,
         ),
+      ).toBeInTheDocument();
+      expect(
+        within(previewRegion()).getByTitle(/invoice preview/i),
       ).toBeInTheDocument();
     });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -1115,46 +1126,6 @@ describe("InvoicesPage", () => {
     await waitFor(() => {
       expect(
         screen.getByText(/invoice already exists for this client and billing period/i),
-      ).toBeInTheDocument();
-    });
-  });
-
-  it("shows an inline error for an overlapping Billing Period on issue", async () => {
-    vi.stubGlobal(
-      "fetch",
-      createInvoicesPageFetchMock([bandaoClient], (url, init) => {
-        if (url === "/api/invoices/preview" && init?.method === "POST") {
-          return Promise.resolve(previewPdfResponse("BAN2026001"));
-        }
-        if (url === "/api/invoices" && init?.method === "POST") {
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                error:
-                  "Billing Period overlaps Invoice BAN2026001 (2026-10-25 – 2026-11-21)",
-              }),
-              { status: 409, headers: { "Content-Type": "application/json" } },
-            ),
-          );
-        }
-        return undefined;
-      }),
-    );
-
-    renderInvoicesPage();
-
-    await waitForClientReady("Bandao", bandaoClient.id);
-    await waitForAutoPreview();
-    await waitFor(() => {
-      expect(screen.getByLabelText(/^invoice prefix$/i)).toHaveValue("BAN");
-      expect(screen.getByLabelText(/^invoice number$/i)).toHaveValue("BAN2026001");
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: /^issue invoice$/i }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(/billing period overlaps invoice ban2026001/i),
       ).toBeInTheDocument();
     });
   });
