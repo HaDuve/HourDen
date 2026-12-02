@@ -945,7 +945,7 @@ describe("InvoicesPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /^next period$/i }));
     await waitFor(() => expect(patchCount).toBe(2));
     expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
-      "12/25/2026 – 1/24/2027",
+      "12/25/2026 – 01/24/2027",
     );
 
     resolveFirstPatch?.();
@@ -963,7 +963,7 @@ describe("InvoicesPage", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
-        "12/25/2026 – 1/24/2027",
+        "12/25/2026 – 01/24/2027",
       );
     });
   });
