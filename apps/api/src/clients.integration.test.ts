@@ -79,6 +79,57 @@ describeWithAuthenticatedWorkspace("Client API", (getWorkspace) => {
     });
   });
 
+  it("saves Billing Cycle via PATCH without issuing an Invoice", async () => {
+    const created = await (
+      await getWorkspace().app.request("/api/clients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Bandao", defaultRate: 60 }),
+      })
+    ).json();
+    expect(created.billingCycle).toBeNull();
+
+    const res = await getWorkspace().app.request(`/api/clients/${created.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        billingCycle: { from: "2026-10-25", to: "2026-11-21" },
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      id: created.id,
+      billingCycle: { from: "2026-10-25", to: "2026-11-21" },
+    });
+
+    const getRes = await getWorkspace().app.request(`/api/clients/${created.id}`);
+    expect(getRes.status).toBe(200);
+    expect(await getRes.json()).toMatchObject({
+      billingCycle: { from: "2026-10-25", to: "2026-11-21" },
+    });
+  });
+
+  it("rejects an invalid Billing Cycle on PATCH", async () => {
+    const created = await (
+      await getWorkspace().app.request("/api/clients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Bandao", defaultRate: 60 }),
+      })
+    ).json();
+
+    const res = await getWorkspace().app.request(`/api/clients/${created.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        billingCycle: { from: "2026-11-21", to: "2026-10-25" },
+      }),
+    });
+
+    expect(res.status).toBe(400);
+  });
+
   it("deletes a Client", async () => {
     const created = await (
       await getWorkspace().app.request("/api/clients", {

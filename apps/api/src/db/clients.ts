@@ -157,6 +157,10 @@ export async function updateClient(
   if (input.monthlyHourCap !== undefined) {
     addField("monthly_hour_cap", input.monthlyHourCap);
   }
+  if (input.billingCycle !== undefined) {
+    addField("billing_cycle_start", input.billingCycle.from);
+    addField("billing_cycle_end", input.billingCycle.to);
+  }
 
   if (assignments.length === 0) {
     const existing = await pool.query<ClientRow>(

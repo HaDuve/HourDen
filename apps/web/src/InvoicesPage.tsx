@@ -496,6 +496,43 @@ export default function InvoicesPage() {
     suggestedInvoiceNumber !== null &&
     invoiceNumber !== suggestedInvoiceNumber;
 
+  const persistBillingCycle = useCallback(
+    async (forClientId: string, period: DateRange) => {
+      if (!forClientId || period.from > period.to) {
+        return;
+      }
+      const selected = clients.find((client) => client.id === forClientId);
+      if (
+        selected?.billingCycle?.from === period.from &&
+        selected?.billingCycle?.to === period.to
+      ) {
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/clients/${forClientId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ billingCycle: period }),
+        });
+        if (!res.ok) {
+          return;
+        }
+        const updated = (await res.json()) as Client;
+        setClients((current) =>
+          current.map((entry) =>
+            entry.id === forClientId
+              ? { ...entry, billingCycle: updated.billingCycle }
+              : entry,
+          ),
+        );
+      } catch {
+        // Quiet: period UI stays; next change or Issue can retry.
+      }
+    },
+    [clients],
+  );
+
   const refreshNumberingPreview = useCallback(
     async (nextInvoiceNumber: string, nextInvoicePrefix: string) => {
       if (!clientId || !suggestedInvoiceNumber) {
@@ -1245,6 +1282,10 @@ export default function InvoicesPage() {
           onChange={({ from: nextFrom, to: nextTo }) => {
             setFrom(nextFrom);
             setTo(nextTo);
+            void persistBillingCycle(clientId, {
+              from: nextFrom,
+              to: nextTo,
+            });
           }}
         />
       </div>
