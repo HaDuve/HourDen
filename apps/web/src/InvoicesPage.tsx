@@ -306,6 +306,14 @@ export default function InvoicesPage() {
   const invoicePrefixDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
+  const billingCyclePersistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const billingCyclePersistSeqRef = useRef(0);
+  const clientsRef = useRef(clients);
+  clientsRef.current = clients;
+  const billingPeriodRef = useRef({ from, to });
+  billingPeriodRef.current = { from, to };
 
   const setPlainAlert = useCallback((message: string) => {
     setAlert({ kind: "plain", message });
@@ -488,6 +496,9 @@ export default function InvoicesPage() {
       if (invoicePrefixDebounceRef.current) {
         clearTimeout(invoicePrefixDebounceRef.current);
       }
+      if (billingCyclePersistTimerRef.current) {
+        clearTimeout(billingCyclePersistTimerRef.current);
+      }
     };
   }, []);
 
@@ -495,6 +506,64 @@ export default function InvoicesPage() {
     invoiceNumber !== null &&
     suggestedInvoiceNumber !== null &&
     invoiceNumber !== suggestedInvoiceNumber;
+
+  const persistBillingCycle = useCallback(
+    (forClientId: string, period: DateRange) => {
+      if (!forClientId || period.from > period.to) {
+        return;
+      }
+
+      if (billingCyclePersistTimerRef.current) {
+        clearTimeout(billingCyclePersistTimerRef.current);
+      }
+
+      billingCyclePersistTimerRef.current = setTimeout(() => {
+        void (async () => {
+          const selected = clientsRef.current.find(
+            (client) => client.id === forClientId,
+          );
+          if (
+            selected?.billingCycle?.from === period.from &&
+            selected?.billingCycle?.to === period.to
+          ) {
+            return;
+          }
+
+          const seq = ++billingCyclePersistSeqRef.current;
+          try {
+            const res = await fetch(`/api/clients/${forClientId}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ billingCycle: period }),
+            });
+            if (!res.ok) {
+              return;
+            }
+            if (seq !== billingCyclePersistSeqRef.current) {
+              return;
+            }
+            if (
+              billingPeriodRef.current.from !== period.from ||
+              billingPeriodRef.current.to !== period.to
+            ) {
+              return;
+            }
+            const updated = (await res.json()) as Client;
+            setClients((current) =>
+              current.map((entry) =>
+                entry.id === forClientId
+                  ? { ...entry, billingCycle: updated.billingCycle }
+                  : entry,
+              ),
+            );
+          } catch {
+            // Quiet: period UI stays; next change or Issue can retry.
+          }
+        })();
+      }, 300);
+    },
+    [],
+  );
 
   const refreshNumberingPreview = useCallback(
     async (nextInvoiceNumber: string, nextInvoicePrefix: string) => {
@@ -1245,6 +1314,10 @@ export default function InvoicesPage() {
           onChange={({ from: nextFrom, to: nextTo }) => {
             setFrom(nextFrom);
             setTo(nextTo);
+            void persistBillingCycle(clientId, {
+              from: nextFrom,
+              to: nextTo,
+            });
           }}
         />
       </div>

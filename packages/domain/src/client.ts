@@ -1,4 +1,4 @@
-import type { BillingCycle } from "./billing-cycle.js";
+import type { BillingCycle, BillingPeriod } from "./billing-cycle.js";
 
 export type Client = {
   id: string;
@@ -13,7 +13,7 @@ export type Client = {
   emailGreetingName: string | null;
   invoiceEmailSubject: string | null;
   invoiceEmailBody: string | null;
-  /** Last issued Billing Period; null = calendar-month default. */
+  /** Last-used Billing Period on Invoices; null = calendar-month default. */
   billingCycle: BillingCycle;
   /** Optional hours-per-Billing-Period cap; null = no cap. */
   monthlyHourCap: number | null;
@@ -39,4 +39,6 @@ export type UpdateClientInput = {
   invoiceEmailSubject?: string | null;
   invoiceEmailBody?: string | null;
   monthlyHourCap?: number | null;
+  /** Persist the Invoices Billing Period as this Client's Billing Cycle. */
+  billingCycle?: BillingPeriod;
 };

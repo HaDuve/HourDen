@@ -158,7 +158,9 @@ export async function updateClient(
     addField("monthly_hour_cap", input.monthlyHourCap);
   }
 
-  if (assignments.length === 0) {
+  const billingCycleUpdate = input.billingCycle;
+
+  if (assignments.length === 0 && billingCycleUpdate === undefined) {
     const existing = await pool.query<ClientRow>(
       `
         SELECT ${CLIENT_COLUMNS}
@@ -170,23 +172,33 @@ export async function updateClient(
     return existing.rows[0] ? rowToClient(existing.rows[0]) : null;
   }
 
-  assignments.push("updated_at = now()");
+  if (assignments.length > 0) {
+    assignments.push("updated_at = now()");
 
-  const result = await pool.query<ClientRow>(
-    `
-      UPDATE clients
-      SET ${assignments.join(", ")}
-      WHERE id = $1 AND workspace_id = $2
-      RETURNING ${CLIENT_COLUMNS}
-    `,
-    values,
-  );
+    const result = await pool.query<ClientRow>(
+      `
+        UPDATE clients
+        SET ${assignments.join(", ")}
+        WHERE id = $1 AND workspace_id = $2
+        RETURNING ${CLIENT_COLUMNS}
+      `,
+      values,
+    );
 
-  if (!result.rows[0]) {
-    return null;
+    if (!result.rows[0]) {
+      return null;
+    }
+
+    if (billingCycleUpdate === undefined) {
+      return rowToClient(result.rows[0]);
+    }
   }
 
-  return rowToClient(result.rows[0]);
+  if (billingCycleUpdate !== undefined) {
+    await setClientBillingCycle(pool, workspaceId, clientId, billingCycleUpdate);
+  }
+
+  return getClientById(pool, workspaceId, clientId);
 }
 
 export async function setClientBillingCycle(

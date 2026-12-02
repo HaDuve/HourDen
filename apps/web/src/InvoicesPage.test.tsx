@@ -124,6 +124,20 @@ function createInvoicesPageFetchMock(clients: unknown[], handler?: FetchHandler)
           "id" in entry &&
           entry.id === clientMatch[1],
       );
+      if (client && init?.method === "PATCH") {
+        const body = JSON.parse(String(init.body ?? "{}")) as {
+          billingCycle?: { from: string; to: string };
+        };
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            ...(client as typeof bandaoClient),
+            ...(body.billingCycle
+              ? { billingCycle: body.billingCycle }
+              : {}),
+          }),
+        });
+      }
       if (client) return clientByIdResponse(client as typeof bandaoClient);
     }
     return Promise.reject(new Error(`Unexpected fetch: ${url}`));
@@ -801,7 +815,24 @@ describe("InvoicesPage", () => {
       ...bandaoClient,
       billingCycle: { from: "2026-10-25", to: "2026-11-24" },
     };
-    vi.stubGlobal("fetch", createInvoicesPageFetchMock([cycleClient]));
+    vi.stubGlobal(
+      "fetch",
+      createInvoicesPageFetchMock([cycleClient], (url, init) => {
+        if (
+          url === `/api/clients/${cycleClient.id}` &&
+          init?.method === "PATCH"
+        ) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              ...cycleClient,
+              billingCycle: { from: "2026-11-25", to: "2026-12-24" },
+            }),
+          });
+        }
+        return undefined;
+      }),
+    );
 
     renderInvoicesPage();
     await waitForClientReady("Bandao", cycleClient.id);
@@ -816,6 +847,207 @@ describe("InvoicesPage", () => {
     expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
       "11/25/2026 – 12/24/2026",
     );
+  });
+
+  it("auto-saves Billing Cycle when the Operator changes the Billing Period", async () => {
+    const fetchMock = createInvoicesPageFetchMock([bandaoClient], (url, init) => {
+      if (
+        url === `/api/clients/${bandaoClient.id}` &&
+        init?.method === "PATCH"
+      ) {
+        const body = JSON.parse(String(init.body)) as {
+          billingCycle?: { from: string; to: string };
+        };
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            ...bandaoClient,
+            billingCycle: body.billingCycle ?? null,
+          }),
+        });
+      }
+      return undefined;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderInvoicesPage();
+    await waitForClientReady("Bandao", bandaoClient.id);
+
+    fireEvent.click(screen.getByRole("button", { name: /^change period$/i }));
+    fireEvent.change(screen.getByLabelText(/^from$/i), {
+      target: { value: "2026-10-25" },
+    });
+    fireEvent.change(screen.getByLabelText(/^to$/i), {
+      target: { value: "2026-11-21" },
+    });
+
+    await waitFor(() => {
+      const patchCalls = fetchMock.mock.calls.filter(
+        ([url, init]) =>
+          url === `/api/clients/${bandaoClient.id}` &&
+          (init as RequestInit | undefined)?.method === "PATCH",
+      );
+      expect(patchCalls.length).toBeGreaterThan(0);
+      const lastBody = JSON.parse(
+        String((patchCalls.at(-1)?.[1] as RequestInit).body),
+      ) as { billingCycle: { from: string; to: string } };
+      expect(lastBody).toEqual({
+        billingCycle: { from: "2026-10-25", to: "2026-11-21" },
+      });
+    });
+  });
+
+  it("keeps the latest Billing Cycle when an earlier autosave finishes late", async () => {
+    const cycleClient = {
+      ...bandaoClient,
+      billingCycle: { from: "2026-10-25", to: "2026-11-24" },
+    };
+    let resolveFirstPatch: (() => void) | undefined;
+    const firstPatchGate = new Promise<void>((resolve) => {
+      resolveFirstPatch = resolve;
+    });
+    let patchCount = 0;
+
+    const fetchMock = createInvoicesPageFetchMock(
+      [cycleClient, clientWithoutRecipient],
+      (url, init) => {
+        if (
+          url === `/api/clients/${cycleClient.id}` &&
+          init?.method === "PATCH"
+        ) {
+          const body = JSON.parse(String(init.body)) as {
+            billingCycle: { from: string; to: string };
+          };
+          patchCount += 1;
+          const response = {
+            ok: true,
+            json: async () => ({
+              ...cycleClient,
+              billingCycle: body.billingCycle,
+            }),
+          };
+          if (patchCount === 1) {
+            return firstPatchGate.then(() => response);
+          }
+          return Promise.resolve(response);
+        }
+        return undefined;
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderInvoicesPage();
+    await waitForClientReady("Bandao", cycleClient.id);
+
+    fireEvent.click(screen.getByRole("button", { name: /^next period$/i }));
+    await waitFor(() => expect(patchCount).toBe(1));
+
+    fireEvent.click(screen.getByRole("button", { name: /^next period$/i }));
+    await waitFor(() => expect(patchCount).toBe(2));
+    expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
+      "12/25/2026 – 01/24/2027",
+    );
+
+    resolveFirstPatch?.();
+    // Let a stale response apply (or be ignored) before re-reading cycle via client switch.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    fireEvent.change(screen.getByLabelText(/^client$/i), {
+      target: { value: clientWithoutRecipient.id },
+    });
+    await waitForClientReady("Hannah", clientWithoutRecipient.id);
+    fireEvent.change(screen.getByLabelText(/^client$/i), {
+      target: { value: cycleClient.id },
+    });
+    await waitForClientReady("Bandao", cycleClient.id);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
+        "12/25/2026 – 01/24/2027",
+      );
+    });
+  });
+
+  it("does not autosave Billing Cycle when switching Clients", async () => {
+    const fetchMock = createInvoicesPageFetchMock([
+      bandaoClient,
+      clientWithoutRecipient,
+    ]);
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderInvoicesPage();
+    await waitForClientReady("Bandao", bandaoClient.id);
+
+    fireEvent.change(screen.getByLabelText(/^client$/i), {
+      target: { value: clientWithoutRecipient.id },
+    });
+    await waitForClientReady("Hannah", clientWithoutRecipient.id);
+
+    const patchCalls = fetchMock.mock.calls.filter(
+      ([url, init]) =>
+        typeof url === "string" &&
+        url.startsWith("/api/clients/") &&
+        (init as RequestInit | undefined)?.method === "PATCH",
+    );
+    expect(patchCalls).toHaveLength(0);
+  });
+
+  it("does not autosave when the Billing Period is unchanged", async () => {
+    const cycleClient = {
+      ...bandaoClient,
+      billingCycle: { from: "2026-10-25", to: "2026-11-24" },
+    };
+    const fetchMock = createInvoicesPageFetchMock([cycleClient]);
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderInvoicesPage();
+    await waitForClientReady("Bandao", cycleClient.id);
+    await waitFor(() => {
+      expect(screen.getByTestId("billing-period-summary")).toHaveTextContent(
+        "10/25/2026 – 11/24/2026",
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^change period$/i }));
+    fireEvent.change(screen.getByLabelText(/^from$/i), {
+      target: { value: "2026-10-25" },
+    });
+    fireEvent.change(screen.getByLabelText(/^to$/i), {
+      target: { value: "2026-11-24" },
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    const patchCalls = fetchMock.mock.calls.filter(
+      ([url, init]) =>
+        url === `/api/clients/${cycleClient.id}` &&
+        (init as RequestInit | undefined)?.method === "PATCH",
+    );
+    expect(patchCalls).toHaveLength(0);
+  });
+
+  it("does not autosave an invalid Billing Period (from after to)", async () => {
+    const fetchMock = createInvoicesPageFetchMock([bandaoClient]);
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderInvoicesPage();
+    await waitForClientReady("Bandao", bandaoClient.id);
+
+    fireEvent.click(screen.getByRole("button", { name: /^change period$/i }));
+    const toBefore = (screen.getByLabelText(/^to$/i) as HTMLInputElement).value;
+    fireEvent.change(screen.getByLabelText(/^from$/i), {
+      target: { value: "2099-01-01" },
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    const patchCalls = fetchMock.mock.calls.filter(
+      ([url, init]) =>
+        url === `/api/clients/${bandaoClient.id}` &&
+        (init as RequestInit | undefined)?.method === "PATCH",
+    );
+    expect(patchCalls).toHaveLength(0);
+    expect(toBefore <= "2099-01-01").toBe(true);
   });
 
   it("opens date pickers behind Change period", async () => {

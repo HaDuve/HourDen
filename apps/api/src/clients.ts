@@ -20,6 +20,24 @@ function isInvalidMonthlyHourCap(value: unknown): boolean {
   return typeof value !== "number" || !(value > 0) || !Number.isFinite(value);
 }
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Undefined = omit; otherwise `{ from, to }` ISO dates with from <= to. */
+function isInvalidBillingCycle(value: unknown): boolean {
+  if (value === undefined) return false;
+  if (value === null || typeof value !== "object") return true;
+  const cycle = value as { from?: unknown; to?: unknown };
+  if (
+    typeof cycle.from !== "string" ||
+    typeof cycle.to !== "string" ||
+    !ISO_DATE_RE.test(cycle.from) ||
+    !ISO_DATE_RE.test(cycle.to)
+  ) {
+    return true;
+  }
+  return cycle.from > cycle.to;
+}
+
 export function createClientsRouter(pool: Pool) {
   const router = new Hono();
 
@@ -87,6 +105,15 @@ export function createClientsRouter(pool: Pool) {
     if (isInvalidMonthlyHourCap(body.monthlyHourCap)) {
       return c.json(
         { error: "monthlyHourCap must be a positive number or null" },
+        400,
+      );
+    }
+    if (isInvalidBillingCycle(body.billingCycle)) {
+      return c.json(
+        {
+          error:
+            "billingCycle must be { from, to } as YYYY-MM-DD with from <= to",
+        },
         400,
       );
     }
